@@ -1,58 +1,87 @@
-"""Tests for A2A-DRF backends."""
+"""Tests for asyncio backend."""
 
 import pytest
 import asyncio
-from a2a_drf.backend.base import AsyncioTaskBackend
+from a2a.types import Task, TaskStatus, TaskState, Message
+from a2a_drf.storage.in_memory import InMemoryTaskStorage
+from a2a_drf.backend.asyncio import AsyncioTaskBackend
+
+
+class MockExecutor:
+    """Mock executor that returns a response."""
+
+    def __init__(self, response_text="Hello!"):
+        self.response_text = response_text
+
+    async def execute(self, message):
+        return Message(
+            message_id="response-001",
+            role="agent",
+            parts=[{"type": "text", "text": self.response_text}],
+        )
 
 
 class TestAsyncioTaskBackend:
-    """Test asyncio task backend."""
+    """Test AsyncioTaskBackend."""
 
-    @pytest.fixture
-    def backend(self):
-        """Create backend instance."""
-        return AsyncioTaskBackend()
+    def test_backend_initialization(self):
+        """Test backend can be initialized with storage."""
+        storage = InMemoryTaskStorage()
+        backend = AsyncioTaskBackend(storage=storage)
+        assert backend.storage is storage
+        assert backend.executor is None
 
-    @pytest.fixture
-    def mock_handler(self):
-        """Create mock handler."""
+    def test_backend_with_executor(self):
+        """Test backend can be initialized with custom executor."""
+        storage = InMemoryTaskStorage()
+        executor = MockExecutor()
+        backend = AsyncioTaskBackend(storage=storage, executor=executor)
+        assert backend.executor is executor
 
-        class Handler:
-            async def execute(self, message):
-                await asyncio.sleep(0.01)
-                return {"result": "success"}
 
-        return Handler()
+@pytest.mark.asyncio
+async def test_task_execution():
+    """Test that tasks can be executed."""
+    storage = InMemoryTaskStorage()
+    backend = AsyncioTaskBackend(storage=storage)
+    executor = MockExecutor()
 
-    @pytest.mark.asyncio
-    async def test_submit_task(self, backend, mock_handler):
-        """Test task submission."""
-        await backend.submit_task(
-            task_id="task-001", message={"text": "Hello"}, handler=mock_handler
-        )
+    task = Task(
+        id="task-001",
+        context_id="test-context",
+        status=TaskStatus(state=TaskState("submitted")),
+    )
+    message = Message(
+        message_id="msg-001",
+        role="user",
+        parts=[{"type": "text", "text": "Hello"}],
+    )
 
-        # Give it a moment to process
-        await asyncio.sleep(0.05)
+    await backend.submit_task(task, message, executor)
 
-        status = await backend.get_task_status("task-001")
-        assert status is not None
-        assert status["state"] in ["submitted", "working", "completed"]
+    import asyncio
 
-    @pytest.mark.asyncio
-    async def test_cancel_task(self, backend, mock_handler):
-        """Test task cancellation."""
+    await asyncio.sleep(1.0)
 
-        # Submit a long-running task
-        class SlowHandler:
-            async def execute(self, message):
-                await asyncio.sleep(10)
-                return {"result": "success"}
+    stored = await storage.get_task("task-001")
+    assert stored is not None
 
-        await backend.submit_task(
-            task_id="task-002", message={"text": "Hello"}, handler=SlowHandler()
-        )
 
-        # Cancel immediately
-        cancelled = await backend.cancel_task("task-002")
-        # Note: Cancellation may or may not succeed depending on timing
-        assert cancelled in [True, False]
+@pytest.mark.asyncio
+async def test_cancel_nonexistent():
+    """Test canceling nonexistent task."""
+    storage = InMemoryTaskStorage()
+    backend = AsyncioTaskBackend(storage=storage)
+
+    result = await backend.cancel_task("nonexistent")
+    assert result is False
+
+
+@pytest.mark.asyncio
+async def test_get_nonexistent_status():
+    """Test getting status of nonexistent task."""
+    storage = InMemoryTaskStorage()
+    backend = AsyncioTaskBackend(storage=storage)
+
+    result = await backend.get_task_status("nonexistent")
+    assert result is None

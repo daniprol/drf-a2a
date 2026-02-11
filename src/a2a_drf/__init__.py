@@ -3,12 +3,12 @@
 A simple, DRF-native implementation using a2a-sdk pydantic types.
 
 Example:
-    ```python
+    # Simple usage with defaults
     from a2a.types import AgentCard, AgentSkill, AgentCapabilities
     from a2a_drf import create_a2a_viewset, a2a_patterns
 
     agent_card = AgentCard(
-        name="Travel Assistant",
+        name="Travel Agent",
         description="Helps with travel planning",
         url="http://localhost:8000/agents/travel/",
         version="1.0.0",
@@ -26,7 +26,13 @@ Example:
     urlpatterns = [
         path('agents/travel/', include(a2a_patterns(TravelViewSet))),
     ]
-    ```
+
+    # Configuration in settings.py
+    A2A_DRF = {
+        'STORAGE_BACKEND': 'django',  # or 'a2a_drf.storage.django:DjangoTaskStorage'
+        'QUEUE_BACKEND': 'redis',
+        'QUEUE_KWARGS': {'redis_url': 'redis://localhost:6379/0'},
+    }
 """
 
 __version__ = "0.1.0"
@@ -35,9 +41,10 @@ __version__ = "0.1.0"
 from a2a_drf.viewsets import A2AViewSet
 from a2a_drf.factories import create_a2a_viewset
 from a2a_drf.urls import a2a_patterns
+from a2a_drf.settings import get_a2a_settings, A2ADrfSettings, load_backend_class
 
 # Types (re-exported from a2a-sdk)
-from a2a_drf.types import (
+from a2a.types import (
     AgentCard,
     AgentSkill,
     AgentCapabilities,
@@ -49,9 +56,10 @@ from a2a_drf.types import (
 )
 
 # Exceptions
-from a2a_drf.exceptions import (
-    A2ADRFError,
+from a2a.types import (
+    A2AError,
     TaskNotFoundError,
+    TaskNotCancelableError,
 )
 
 __all__ = [
@@ -60,6 +68,10 @@ __all__ = [
     "A2AViewSet",
     "create_a2a_viewset",
     "a2a_patterns",
+    # Settings
+    "get_a2a_settings",
+    "A2ADrfSettings",
+    "load_backend_class",
     # Types
     "AgentCard",
     "AgentSkill",
@@ -70,6 +82,7 @@ __all__ = [
     "Message",
     "Artifact",
     # Exceptions
-    "A2ADRFError",
+    "A2AError",
     "TaskNotFoundError",
+    "TaskNotCancelableError",
 ]

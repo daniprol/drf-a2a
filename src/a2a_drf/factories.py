@@ -1,110 +1,68 @@
 """Factory function for creating A2A viewsets.
 
-This module provides a simple factory function for creating configured
-A2A ViewSets with all the necessary backends.
+Provides lazy loading of backends to avoid import errors when packages aren't installed.
 
 Example:
-    ```python
-    from a2a.types import AgentCard, AgentSkill, AgentCapabilities
+    # Simple usage - uses defaults from settings
     from a2a_drf import create_a2a_viewset
-
-    agent_card = AgentCard(
-        name="Travel Assistant",
-        description="Helps with travel planning",
-        url="http://localhost:8000/agents/travel/",
-        version="1.0.0",
-        capabilities=AgentCapabilities(streaming=True),
-        skills=[AgentSkill(id="recommend", name="Recommend Destinations")]
-    )
 
     TravelViewSet = create_a2a_viewset(
         agent_card=agent_card,
         agent_executor=TravelExecutor(),
     )
-    ```
+
+    # Override with settings.py
+    A2A_DRF = {
+        'STORAGE_BACKEND': 'django',
+        'QUEUE_BACKEND': 'redis',
+        'QUEUE_KWARGS': {'redis_url': 'redis://localhost:6379/0'},
+    }
 """
 
 from typing import Any, Dict, List, Optional, Type, Union
-from rest_framework.authentication import BaseAuthentication
-from rest_framework.throttling import BaseThrottle
-from rest_framework.permissions import BasePermission
-
-from a2a.types import AgentCard
 
 
 def create_a2a_viewset(
-    agent_card: AgentCard,
+    agent_card: Any,
     agent_executor: Any,
-    storage: Optional[Any] = None,
-    queue: Optional[Any] = None,
-    backend: Optional[Any] = None,
-    authentication: Optional[Union[List[Type[BaseAuthentication]], Literal["infer"]]] = None,
-    permissions: Optional[List[Type[BasePermission]]] = None,
-    throttling: Optional[List[Type[BaseThrottle]]] = None,
+    storage: Optional[Union[str, Type[Any]]] = None,
+    queue: Optional[Union[str, Type[Any]]] = None,
+    backend: Optional[Union[str, Type[Any]]] = None,
+    storage_kwargs: Optional[Dict[str, Any]] = None,
+    queue_kwargs: Optional[Dict[str, Any]] = None,
+    backend_kwargs: Optional[Dict[str, Any]] = None,
+    authentication: Optional[Union[str, List[Type[Any]]]] = "infer",
+    permissions: Optional[List[Type[Any]]] = None,
+    throttling: Optional[List[Type[Any]]] = None,
 ) -> Type[Any]:
     """Create a configured A2A ViewSet.
 
-    This factory creates a fully configured A2A ViewSet with sensible defaults.
-    It uses a2a-sdk pydantic types for validation and supports multiple
-    backend configurations.
+    This factory creates a fully configured A2A ViewSet with lazy loading
+    of backends to avoid import errors for optional dependencies.
 
     Args:
         agent_card: AgentCard instance from a2a-sdk.
         agent_executor: Agent executor instance with execute() method.
-        storage: Task storage backend (default: InMemoryTaskStorage).
-        queue: Event queue backend (default: InMemoryEventQueue).
-        backend: Task execution backend (default: AsyncioTaskBackend).
-        authentication:
-            - List of DRF authentication classes, OR
-            - "infer" to infer from agent_card security, OR
-            - None for no authentication (public).
-        permissions: DRF permission classes (default: AllowAny).
+        storage: Storage backend dotted path or None to use settings.
+                Examples: 'django', 'a2a_drf.storage.django:DjangoTaskStorage'
+        queue: Queue backend dotted path or None to use settings.
+        backend: Task backend dotted path or None to use settings.
+        storage_kwargs: Keyword arguments for storage instantiation.
+        queue_kwargs: Keyword arguments for queue instantiation.
+        backend_kwargs: Keyword arguments for backend instantiation.
+        authentication: "infer", list of auth classes, or None.
+        permissions: DRF permission classes.
         throttling: DRF throttle classes.
 
     Returns:
         Configured A2A ViewSet class.
-
-    Raises:
-        ValueError: If required components are missing.
-
-    Example:
-        ```python
-        # Basic usage
-        TravelViewSet = create_a2a_viewset(
-            agent_card=agent_card,
-            agent_executor=TravelExecutor(),
-        )
-
-        # With authentication
-        TravelViewSet = create_a2a_viewset(
-            agent_card=agent_card,
-            agent_executor=TravelExecutor(),
-            authentication=[JWTAuthentication],
-        )
-
-        # Infer authentication from Agent Card
-        TravelViewSet = create_a2a_viewset(
-            agent_card=agent_card,
-            agent_executor=TravelExecutor(),
-            authentication="infer",
-        )
-
-        # Production setup with Celery
-        from a2a_drf.storage.django import DjangoTaskStorage
-        from a2a_drf.backend.celery import CeleryTaskBackend
-
-        TravelViewSet = create_a2a_viewset(
-            agent_card=agent_card,
-            agent_executor=TravelExecutor(),
-            storage=DjangoTaskStorage(),
-            backend=CeleryTaskBackend(storage, celery_app),
-        )
-        ```
     """
     from a2a_drf.viewsets import A2AViewSet
-    from a2a_drf.storage.base import InMemoryTaskStorage, InMemoryEventStorage
-    from a2a_drf.backend.base import AsyncioTaskBackend
+    from a2a_drf.settings import get_a2a_settings, load_backend_class
     from a2a_drf.auth import infer_authentication_from_card
+
+    # Get settings for defaults
+    settings = get_a2a_settings()
 
     # Determine authentication classes
     if authentication == "infer":
@@ -114,40 +72,75 @@ def create_a2a_viewset(
     else:
         auth_classes = []
 
-    # Set defaults if not provided
+    # Instantiate storage
     if storage is None:
-        storage = InMemoryTaskStorage()
+        storage_instance = settings.get_storage_backend()
+    elif isinstance(storage, str):
+        storage_kwargs = storage_kwargs or {}
+        storage_cls = load_backend_class(storage)
+        storage_instance = storage_cls(**storage_kwargs)
+    else:
+        storage_kwargs = storage_kwargs or {}
+        if isinstance(storage, type):
+            storage_instance = storage(**storage_kwargs)
+        else:
+            storage_instance = storage
 
+    # Instantiate queue
     if queue is None:
-        from a2a_drf.queue.base import InMemoryEventQueue
+        queue_instance = settings.get_queue_backend()
+    elif isinstance(queue, str):
+        queue_kwargs = queue_kwargs or {}
+        queue_cls = load_backend_class(queue)
+        queue_instance = queue_cls(**queue_kwargs)
+    else:
+        queue_kwargs = queue_kwargs or {}
+        if isinstance(queue, type):
+            queue_instance = queue(**queue_kwargs)
+        else:
+            queue_instance = queue
 
-        queue = InMemoryEventQueue()
-
+    # Instantiate backend
     if backend is None:
-        backend = AsyncioTaskBackend(storage)
+        backend_instance = settings.get_task_backend(storage_instance)
+    elif isinstance(backend, str):
+        backend_kwargs = dict(backend_kwargs or {})
+        if "storage" not in backend_kwargs:
+            backend_kwargs["storage"] = storage_instance
+        backend_cls = load_backend_class(backend)
+        backend_instance = backend_cls(**backend_kwargs)
+    else:
+        backend_kwargs = dict(backend_kwargs or {})
+        if isinstance(backend, type):
+            if "storage" not in backend_kwargs:
+                backend_kwargs["storage"] = storage_instance
+            backend_instance = backend(**backend_kwargs)
+        else:
+            backend_instance = backend
 
-    # Create ViewSet class with configuration
+    # Create ViewSet class
+    _agent_card = agent_card
+    _agent_executor = agent_executor
+    _auth_classes = auth_classes
+    _permissions = permissions or []
+    _throttling = throttling or []
+
     class ConfiguredA2AViewSet(A2AViewSet):
-        """Auto-generated A2A ViewSet."""
+        storage = storage_instance
+        queue = queue_instance
+        backend = backend_instance
+        agent_card = _agent_card
+        agent_executor = _agent_executor
+        authentication_classes = _auth_classes
+        permission_classes = _permissions
+        throttle_classes = _throttling
 
-        storage = storage
-        queue = queue
-        backend = backend
-        agent_card = agent_card
-        agent_executor = agent_executor
-        authentication_classes = auth_classes
-        permission_classes = permissions or []
-        throttle_classes = throttling or []
-
-    # Set class name based on agent
+    # Set class name
     agent_name = getattr(agent_card, "name", "A2A").replace(" ", "")
     ConfiguredA2AViewSet.__name__ = f"{agent_name}ViewSet"
     ConfiguredA2AViewSet.__qualname__ = f"{agent_name}ViewSet"
 
     return ConfiguredA2AViewSet
 
-
-# For type checking - Literal is in typing
-from typing import Literal
 
 __all__ = ["create_a2a_viewset"]

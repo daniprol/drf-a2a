@@ -20,12 +20,9 @@ from a2a.types import (
     TaskStatus,
     TaskState,
     Message,
-    SendTaskRequest,
+    SendMessageRequest,
     GetTaskRequest,
     CancelTaskRequest,
-    SendTaskResponse,
-    GetTaskResponse,
-    CancelTaskResponse,
     TaskStatusUpdateEvent,
 )
 
@@ -96,7 +93,7 @@ class A2AViewSet(viewsets.ViewSet):
     async def _handle_tasks_send(self, params: Dict, request_id: Optional[str]) -> Response:
         """Handle tasks/send method."""
         try:
-            request = SendTaskRequest.model_validate(params)
+            request = SendMessageRequest.model_validate(params)
         except ValidationError as e:
             return Response(
                 build_json_rpc_error(-32602, f"Invalid params: {e}", request_id),
