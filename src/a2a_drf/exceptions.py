@@ -1,106 +1,116 @@
-"""Custom exceptions for A2A-DRF."""
+"""Custom exceptions for A2A-DRF.
+
+This module provides A2A-specific exceptions that align with the a2a-sdk
+exception hierarchy and JSON-RPC error codes.
+"""
 
 from rest_framework.exceptions import APIException
+from typing import Optional, Dict, Any
+
+# Re-export a2a-sdk exceptions
+from a2a.types import (
+    A2AError,
+    InternalError,
+    InvalidRequestError,
+    MethodNotFoundError,
+    InvalidParamsError,
+    TaskNotFoundError,
+    TaskNotCancelableError,
+    PushNotificationNotSupportedError,
+    UnsupportedOperationError,
+)
 
 
-class A2AException(APIException):
-    """Base A2A exception."""
+class A2ADRFError(APIException):
+    """Base DRF exception for A2A errors.
+
+    Maps to JSON-RPC error responses and provides appropriate HTTP status codes.
+    """
+
+    # JSON-RPC error codes
+    PARSE_ERROR = -32700
+    INVALID_REQUEST = -32600
+    METHOD_NOT_FOUND = -32601
+    INVALID_PARAMS = -32602
+    INTERNAL_ERROR = -32603
+    SERVER_ERROR = -32000
+    TASK_NOT_FOUND = -32001
+    TASK_NOT_CANCELABLE = -32002
 
     status_code = 500
-    default_code = -32603
+    json_rpc_code = INTERNAL_ERROR
     default_detail = "Internal error"
+    default_code = "internal_error"
+
+    def __init__(
+        self,
+        detail: Optional[str] = None,
+        code: Optional[str] = None,
+        json_rpc_code: Optional[int] = None,
+    ):
+        self.json_rpc_code = json_rpc_code or self.json_rpc_code
+        super().__init__(detail, code)
 
 
-class A2AParseError(A2AException):
-    """Invalid JSON was received by the server."""
+def get_http_status(json_rpc_code: int) -> int:
+    """Map JSON-RPC error code to HTTP status code.
 
-    status_code = 400
-    default_code = -32700
-    default_detail = "Parse error"
+    Args:
+        json_rpc_code: The JSON-RPC error code.
 
-
-class A2AInvalidRequest(A2AException):
-    """The JSON sent is not a valid Request object."""
-
-    status_code = 400
-    default_code = -32600
-    default_detail = "Invalid Request"
-
-
-class A2AMethodNotFound(A2AException):
-    """The method does not exist / is not available."""
-
-    status_code = 404
-    default_code = -32601
-    default_detail = "Method not found"
-
-
-class A2AInvalidParams(A2AException):
-    """Invalid method parameter(s)."""
-
-    status_code = 400
-    default_code = -32602
-    default_detail = "Invalid params"
-
-
-class A2AInternalError(A2AException):
-    """Internal JSON-RPC error."""
-
-    status_code = 500
-    default_code = -32603
-    default_detail = "Internal error"
-
-
-class A2ATaskNotFound(A2AException):
-    """Task not found."""
-
-    status_code = 404
-    default_code = -32001
-    default_detail = "Task not found"
-
-
-class A2ATaskCancelFailed(A2AException):
-    """Failed to cancel task."""
-
-    status_code = 409
-    default_code = -32002
-    default_detail = "Task cancel failed"
-
-
-class A2AServerError(A2AException):
-    """Reserved for implementation-defined server-errors."""
-
-    status_code = 500
-    default_code = -32000
-    default_detail = "Server error"
-
-
-# Map exception classes to error codes
-ERROR_CODE_MAP = {
-    A2AParseError: -32700,
-    A2AInvalidRequest: -32600,
-    A2AMethodNotFound: -32601,
-    A2AInvalidParams: -32602,
-    A2AInternalError: -32603,
-    A2ATaskNotFound: -32001,
-    A2ATaskCancelFailed: -32002,
-}
-
-
-def get_error_code(exception: A2AException) -> int:
-    """Get JSON-RPC error code for exception."""
-    return getattr(exception, "default_code", -32603)
-
-
-def get_http_status(code: int) -> int:
-    """Map JSON-RPC error code to HTTP status code."""
+    Returns:
+        The appropriate HTTP status code.
+    """
     status_map = {
-        -32700: 400,  # Parse error
-        -32600: 400,  # Invalid request
-        -32601: 404,  # Method not found
-        -32602: 400,  # Invalid params
-        -32603: 500,  # Internal error
-        -32001: 404,  # Task not found
-        -32002: 409,  # Task cancel failed
+        A2ADRFError.PARSE_ERROR: 400,
+        A2ADRFError.INVALID_REQUEST: 400,
+        A2ADRFError.METHOD_NOT_FOUND: 404,
+        A2ADRFError.INVALID_PARAMS: 400,
+        A2ADRFError.INTERNAL_ERROR: 500,
+        A2ADRFError.SERVER_ERROR: 500,
+        A2ADRFError.TASK_NOT_FOUND: 404,
+        A2ADRFError.TASK_NOT_CANCELABLE: 409,
     }
-    return status_map.get(code, 500)
+    return status_map.get(json_rpc_code, 500)
+
+
+def a2a_exception_to_drf(error: A2AError) -> A2ADRFError:
+    """Convert an a2a-sdk exception to an A2ADRFError.
+
+    Args:
+        error: The a2a-sdk exception.
+
+    Returns:
+        The corresponding A2ADRFError.
+    """
+    exception_map = {
+        InvalidRequestError: (A2ADRFError.INVALID_REQUEST, 400),
+        MethodNotFoundError: (A2ADRFError.METHOD_NOT_FOUND, 404),
+        InvalidParamsError: (A2ADRFError.INVALID_PARAMS, 400),
+        InternalError: (A2ADRFError.INTERNAL_ERROR, 500),
+        TaskNotFoundError: (A2ADRFError.TASK_NOT_FOUND, 404),
+        TaskNotCancelableError: (A2ADRFError.TASK_NOT_CANCELABLE, 409),
+    }
+
+    error_type = type(error)
+    json_rpc_code, http_status = exception_map.get(error_type, (A2ADRFError.INTERNAL_ERROR, 500))
+
+    return A2ADRFError(detail=str(error), json_rpc_code=json_rpc_code)
+
+
+__all__ = [
+    # DRF-specific
+    "A2ADRFError",
+    "get_http_status",
+    "a2a_exception_to_drf",
+    # Re-export from a2a-sdk
+    "A2AError",
+    "InternalError",
+    "InvalidRequestError",
+    "MethodNotFoundError",
+    "InvalidParamsError",
+    "TaskNotFoundError",
+    "TaskNotCancelableError",
+    "PushNotificationNotSupportedError",
+    "UnsupportedOperationError",
+]

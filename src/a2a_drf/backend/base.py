@@ -1,100 +1,203 @@
-"""Task execution backends for A2A-DRF."""
+"""Task execution backends for A2A-DRF.
+
+This module provides abstract base classes and implementations for executing
+A2A tasks using different backends (asyncio, Celery, TemporalIO).
+"""
 
 from abc import ABC, abstractmethod
-from typing import Any, Dict, Optional, Callable
+from typing import Any, Dict, Optional, Callable, TYPE_CHECKING
 import asyncio
 import logging
+
+from a2a.types import Task, TaskStatus, TaskState, Message
+
+if TYPE_CHECKING:
+    from a2a_drf.storage.base import TaskStorage
 
 logger = logging.getLogger(__name__)
 
 
-class TaskBackend(ABC):
-    """Abstract base class for task execution backends."""
+class AgentExecutor(ABC):
+    """Abstract base class for agent executors.
+
+    An agent executor is responsible for processing A2A messages and
+    producing task results. It is called by TaskBackend implementations.
+    """
 
     @abstractmethod
-    async def submit_task(self, task_id: str, message: Dict[str, Any], handler: Any) -> None:
-        """Submit task for execution.
+    async def execute(self, message: Message) -> Any:
+        """Execute the agent logic for a message.
 
         Args:
-            task_id: Unique task identifier
-            message: The task message
-            handler: Agent executor or callable that processes the task
+            message: The A2A message to process.
+
+        Returns:
+            The result of the execution (can be any type).
         """
-        pass
+        raise NotImplementedError
+
+    @abstractmethod
+    async def cancel(self) -> None:
+        """Cancel the current execution.
+
+        This should be implemented to gracefully stop processing.
+        """
+        raise NotImplementedError
+
+
+class TaskBackend(ABC):
+    """Abstract base class for task execution backends.
+
+    Task backends are responsible for:
+    1. Submitting tasks for execution
+    2. Tracking task status
+    3. Cancelling tasks
+    4. Updating task status in storage
+    """
+
+    def __init__(self, storage: "TaskStorage"):
+        """Initialize the backend with storage.
+
+        Args:
+            storage: TaskStorage backend for persisting task state.
+        """
+        self.storage = storage
+
+    @abstractmethod
+    async def submit_task(self, task: Task, message: Message, executor: AgentExecutor) -> None:
+        """Submit a task for execution.
+
+        Args:
+            task: The task to execute.
+            message: The message that triggered the task.
+            executor: The agent executor to run.
+        """
+        raise NotImplementedError
 
     @abstractmethod
     async def cancel_task(self, task_id: str) -> bool:
         """Cancel a running task.
 
         Args:
-            task_id: Task to cancel
+            task_id: The task to cancel.
 
         Returns:
-            True if cancelled successfully
+            True if the task was cancelled, False otherwise.
         """
-        pass
+        raise NotImplementedError
 
     @abstractmethod
-    async def get_task_status(self, task_id: str) -> Optional[Dict[str, Any]]:
-        """Get current status of a task.
+    async def get_task_status(self, task_id: str) -> Optional[TaskStatus]:
+        """Get the current status of a task.
 
         Args:
-            task_id: Task to query
+            task_id: The task to query.
 
         Returns:
-            Task status dict or None if not found
+            The task status, or None if not found.
         """
-        pass
+        raise NotImplementedError
+
+    async def _update_task_status(self, task_id: str, status: TaskStatus) -> None:
+        """Helper to update task status in storage.
+
+        Args:
+            task_id: The task to update.
+            status: The new status.
+        """
+        try:
+            await self.storage.update_task_status(task_id, status)
+        except Exception as e:
+            logger.error(f"Failed to update task status: {e}")
 
 
 class AsyncioTaskBackend(TaskBackend):
     """In-process asyncio-based task execution backend.
 
     Best for: Development, testing, single-node deployments
+
+    This backend runs tasks in asyncio tasks within the same process.
+    Tasks are lost if the process restarts.
+
+    Example:
+        ```python
+        from a2a_drf.backend.asyncio import AsyncioTaskBackend
+        from a2a_drf.storage.django import DjangoTaskStorage
+
+        storage = DjangoTaskStorage()
+        backend = AsyncioTaskBackend(storage)
+        ```
     """
 
-    def __init__(self):
+    def __init__(self, storage: "TaskStorage"):
+        super().__init__(storage)
         self._tasks: Dict[str, asyncio.Task] = {}
-        self._status: Dict[str, Dict[str, Any]] = {}
+        self._cancellations: set = set()
 
-    async def submit_task(self, task_id: str, message: Dict[str, Any], handler: Any) -> None:
+    async def submit_task(self, task: Task, message: Message, executor: AgentExecutor) -> None:
         """Submit task for async execution."""
+        task_id = task.id
 
         async def run_task():
             try:
-                self._status[task_id] = {"state": "working", "progress": 0}
+                # Update status to working
+                await self._update_task_status(task_id, TaskStatus(state=TaskState.WORKING))
 
-                if asyncio.iscoroutinefunction(handler.execute):
-                    result = await handler.execute(message)
-                else:
-                    result = handler.execute(message)
+                # Execute the agent
+                result = await executor.execute(message)
 
-                self._status[task_id] = {"state": "completed", "result": result, "progress": 100}
+                # Check if cancelled during execution
+                if task_id in self._cancellations:
+                    await self._update_task_status(task_id, TaskStatus(state=TaskState.CANCELED))
+                    return
+
+                # Update to completed
+                await self._update_task_status(
+                    task_id,
+                    TaskStatus(
+                        state=TaskState.COMPLETED,
+                        message=result if isinstance(result, Message) else None,
+                    ),
+                )
+
             except asyncio.CancelledError:
-                self._status[task_id] = {"state": "canceled"}
+                await self._update_task_status(task_id, TaskStatus(state=TaskState.CANCELED))
                 raise
             except Exception as e:
                 logger.exception(f"Task {task_id} failed")
-                self._status[task_id] = {"state": "failed", "error": str(e)}
+                await self._update_task_status(
+                    task_id,
+                    TaskStatus(
+                        state=TaskState.FAILED,
+                        message=Message(role="agent", parts=[{"type": "text", "text": str(e)}]),
+                    ),
+                )
             finally:
                 self._tasks.pop(task_id, None)
+                self._cancellations.discard(task_id)
 
-        task = asyncio.create_task(run_task())
-        self._tasks[task_id] = task
+        # Create and track the task
+        asyncio_task = asyncio.create_task(run_task())
+        self._tasks[task_id] = asyncio_task
 
     async def cancel_task(self, task_id: str) -> bool:
         """Cancel a running task."""
         task = self._tasks.get(task_id)
+
         if task and not task.done():
             task.cancel()
+            self._cancellations.add(task_id)
+
             try:
                 await task
             except asyncio.CancelledError:
                 pass
-            self._status[task_id] = {"state": "canceled"}
+
             return True
+
         return False
 
-    async def get_task_status(self, task_id: str) -> Optional[Dict[str, Any]]:
+    async def get_task_status(self, task_id: str) -> Optional[TaskStatus]:
         """Get task status."""
-        return self._status.get(task_id)
+        task = await self.storage.get_task(task_id)
+        return task.status if task else None

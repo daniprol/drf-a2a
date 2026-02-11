@@ -1,0 +1,177 @@
+# Docker Compose configuration for A2A-DRF
+# Supports multiple deployment profiles
+
+version: '3.8'
+
+services:
+  # Base configuration for all profiles
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: production
+    image: a2a-drf:latest
+    environment:
+      - DJANGO_SETTINGS_MODULE=demo.settings
+      - SECRET_KEY=${SECRET_KEY:-change-me-in-production}
+      - DEBUG=${DEBUG:-False}
+      - DATABASE_URL=${DATABASE_URL:-sqlite:///data/db.sqlite3}
+      - REDIS_URL=${REDIS_URL:-redis://redis:6379/0}
+      - CELERY_BROKER_URL=${CELERY_BROKER_URL:-redis://redis:6379/1}
+      - CELERY_RESULT_BACKEND=${CELERY_RESULT_BACKEND:-redis://redis:6379/2}
+    volumes:
+      - ./data:/app/data
+    ports:
+      - "${PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Development services
+  # Profile: dev
+  dev:
+    extends: app
+    build:
+      target: development
+    volumes:
+      - .:/app
+      - ./data:/app/data
+    environment:
+      - DEBUG=True
+      - DJANGO_SETTINGS_MODULE=demo.settings
+    command: >
+      sh -c "python manage.py migrate &&
+             python manage.py runserver 0.0.0.0:8000"
+    profiles:
+      - dev
+
+  # Redis for caching and message broker
+  # Profile: default, production, celery
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  # PostgreSQL database
+  # Profile: production
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-a2a_drf}
+      POSTGRES_USER: ${POSTGRES_USER:-a2a}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-a2a_password}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-a2a}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    profiles:
+      - production
+      - full
+
+  # Celery worker
+  # Profile: celery, production, full
+  celery-worker:
+    extends: app
+    command: >
+      sh -c "celery -A demo worker 
+             --loglevel=info 
+             --concurrency=4
+             --queues=a2a-tasks"
+    depends_on:
+      - redis
+    profiles:
+      - celery
+      - production
+      - full
+
+  # Celery beat scheduler
+  # Profile: celery, production, full
+  celery-beat:
+    extends: app
+    command: celery -A demo beat --loglevel=info
+    depends_on:
+      - redis
+    profiles:
+      - celery
+      - production
+      - full
+
+  # Temporal server
+  # Profile: temporal, full
+  temporal:
+    image: temporalio/auto-setup:latest
+    environment:
+      - DB=postgresql
+      - DB_PORT=5432
+      - POSTGRES_USER=${POSTGRES_USER:-temporal}
+      - POSTGRES_PWD=${POSTGRES_PASSWORD:-temporal}
+      - POSTGRES_SEEDS=temporal-db
+      - DYNAMIC_CONFIG_FILE_PATH=config/dynamicconfig/development-sql.yaml
+    ports:
+      - "7233:7233"
+    depends_on:
+      - temporal-db
+    profiles:
+      - temporal
+      - full
+
+  temporal-db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-temporal}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-temporal}
+      POSTGRES_DB: temporal
+    volumes:
+      - temporal_data:/var/lib/postgresql/data
+    profiles:
+      - temporal
+      - full
+
+  # Temporal UI
+  temporal-ui:
+    image: temporalio/ui:latest
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+    ports:
+      - "8080:8080"
+    depends_on:
+      - temporal
+    profiles:
+      - temporal
+      - full
+
+  # NGINX reverse proxy
+  # Profile: production
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./docker/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./docker/nginx/ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - app
+    profiles:
+      - production
+
+volumes:
+  redis_data:
+  postgres_data:
+  temporal_data:

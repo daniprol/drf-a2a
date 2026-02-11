@@ -3,16 +3,26 @@
 A2A-DRF combines the simplicity of FastA2A with the completeness of the official
 A2A Python SDK, providing a clean, DRF-native implementation for building A2A agents.
 
+All types are from a2a-sdk (pydantic v2 models), providing automatic validation,
+camelCase/snake_case conversion, and OpenAPI schema generation.
+
 Example:
     ```python
+    from a2a.types import AgentCard, AgentSkill, AgentCapabilities
     from a2a_drf.factories import create_a2a_viewset
-    from myapp.executors import TravelAgent
-    from myapp.cards import travel_card
 
-    # Create agent endpoint
+    agent_card = AgentCard(
+        name="Travel Assistant",
+        description="Helps with travel planning",
+        url="http://localhost:8000/agents/travel/",
+        version="1.0.0",
+        capabilities=AgentCapabilities(streaming=True),
+        skills=[AgentSkill(id="recommend", name="Recommend Destinations")]
+    )
+
     TravelViewSet = create_a2a_viewset(
-        agent_card=travel_card,
-        agent_executor=TravelAgent,
+        agent_card=agent_card,
+        agent_executor=TravelExecutor(),
     )
 
     # Wire up URLs
@@ -26,71 +36,77 @@ Example:
 """
 
 __version__ = "0.1.0"
-__author__ = "Your Name"
-__email__ = "your@email.com"
+__author__ = "A2A-DRF Team"
+__email__ = "team@a2a-drf.dev"
 
-# Core types
-from a2a_drf.types import (
-    Task,
-    TaskStatus,
-    TaskSubmission,
-)
-
-# Exceptions
-from a2a_drf.exceptions import (
-    A2AException,
-    A2AParseError,
-    A2AInvalidRequest,
-    A2AMethodNotFound,
-    A2AInvalidParams,
-    A2AInternalError,
-    A2ATaskNotFound,
-    A2ATaskCancelFailed,
-    A2AServerError,
-)
-
-# ViewSets
+# Core exports
 from a2a_drf.viewsets import A2AViewSet
-
-# Factories
 from a2a_drf.factories import (
     create_a2a_viewset,
     create_a2a_router,
     A2AViewSetFactory,
 )
 
-# URL utilities
-from a2a_drf.urls import (
-    a2a_patterns,
-    A2ARouter,
-    get_a2a_urlpatterns,
+# Types (re-exported from a2a-sdk)
+from a2a_drf.types import (
+    AgentCard,
+    AgentSkill,
+    AgentCapabilities,
+    Task,
+    TaskStatus,
+    TaskState,
+    Message,
+    TextPart,
+    FilePart,
+    DataPart,
+    Artifact,
+    SendTaskRequest,
+    GetTaskRequest,
+    CancelTaskRequest,
+    SendTaskResponse,
+    GetTaskResponse,
+    TaskStatusUpdateEvent,
+    TaskArtifactUpdateEvent,
+)
+
+# Exceptions
+from a2a_drf.exceptions import (
+    A2ADRFError,
+    A2AError,
+    TaskNotFoundError,
+    TaskNotCancelableError,
 )
 
 __all__ = [
     # Version
     "__version__",
-    # Types
-    "Task",
-    "TaskStatus",
-    "TaskSubmission",
-    # Exceptions
-    "A2AException",
-    "A2AParseError",
-    "A2AInvalidRequest",
-    "A2AMethodNotFound",
-    "A2AInvalidParams",
-    "A2AInternalError",
-    "A2ATaskNotFound",
-    "A2ATaskCancelFailed",
-    "A2AServerError",
-    # ViewSets
+    # Core classes
     "A2AViewSet",
-    # Factories
     "create_a2a_viewset",
     "create_a2a_router",
     "A2AViewSetFactory",
-    # URLs
-    "a2a_patterns",
-    "A2ARouter",
-    "get_a2a_urlpatterns",
+    # Types from a2a-sdk
+    "AgentCard",
+    "AgentSkill",
+    "AgentCapabilities",
+    "Task",
+    "TaskStatus",
+    "TaskState",
+    "Message",
+    "TextPart",
+    "FilePart",
+    "DataPart",
+    "Artifact",
+    "SendTaskRequest",
+    "GetTaskRequest",
+    "CancelTaskRequest",
+    "SendTaskResponse",
+    "GetTaskResponse",
+    "TaskStatusUpdateEvent",
+    "TaskArtifactUpdateEvent",
+    # Exceptions
+    "A2ADRFError",
+    "A2AError",
+    "TaskNotFoundError",
+    "TaskNotCancelableError",
 ]

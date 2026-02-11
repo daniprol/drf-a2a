@@ -183,16 +183,19 @@ Visit http://localhost:8000/api/docs/swagger/ to explore the API.
 ## Supported Backends
 
 ### Storage
+
 - **Django ORM** (default): Uses Django models, good for simple deployments
 - **Celery Result Backend**: Uses Celery's result storage
 - **TemporalIO**: Durable workflow storage
 
 ### Queue (Event Streaming)
+
 - **In-Memory** (default): Simple, single-node
 - **Redis Streams**: Distributed, production-ready
 - **django-eventstream**: Django-native SSE
 
 ### Task Execution
+
 - **Asyncio** (default): In-process, good for development
 - **Celery**: Distributed task queue
 - **TemporalIO**: Durable workflows with retries and observability
@@ -287,7 +290,3 @@ MIT License - see [LICENSE](LICENSE) file for details.
 - [FastA2A](https://github.com/themanojdesai/fastA2A) - Inspiration for simplicity
 - [A2A Python SDK](https://github.com/google/A2A/tree/main/samples/python) - Reference implementation
 - [Django REST Framework](https://www.django-rest-framework.org/) - The foundation
-
----
-
-Built with ❤️ for the A2A community. Questions? Open an issue or discussion!

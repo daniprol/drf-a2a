@@ -1,100 +1,131 @@
-"""Type definitions and protocols for A2A-DRF."""
+"""Type definitions and re-exports from a2a-sdk.
 
-from typing import Any, Dict, List, Optional, Protocol, AsyncIterator
-from dataclasses import dataclass
-from datetime import datetime
+This module re-exports all A2A types from the official a2a-sdk package,
+providing a single import location for all A2A-related types.
 
+All types are pydantic v2 models with automatic camelCase/snake_case conversion.
+"""
 
-@dataclass
-class TaskSubmission:
-    """Task submission data."""
+# Re-export all A2A types from a2a-sdk
+from a2a.types import (
+    # Agent types
+    AgentCard,
+    AgentSkill,
+    AgentCapabilities,
+    AgentAuthentication,
+    AgentProvider,
+    AgentExtension,
+    # Task types
+    Task,
+    TaskStatus,
+    TaskState,
+    # Message types
+    Message,
+    Part,
+    TextPart,
+    FilePart,
+    DataPart,
+    FileContent,
+    # Artifact types
+    Artifact,
+    # Push notification types
+    PushNotificationConfig,
+    PushNotificationToken,
+    TaskPushNotificationConfig,
+    # JSON-RPC request types
+    A2ARequest,
+    SendTaskRequest,
+    GetTaskRequest,
+    CancelTaskRequest,
+    SetTaskPushNotificationRequest,
+    GetTaskPushNotificationRequest,
+    DeleteTaskPushNotificationRequest,
+    TaskResubscriptionRequest,
+    # JSON-RPC response types
+    JSONRPCResponse,
+    SendTaskResponse,
+    GetTaskResponse,
+    CancelTaskResponse,
+    SetTaskPushNotificationResponse,
+    GetTaskPushNotificationResponse,
+    DeleteTaskPushNotificationResponse,
+    JSONRPCErrorResponse,
+    # Event types
+    TaskStatusUpdateEvent,
+    TaskArtifactUpdateEvent,
+    # Internal types
+    InternalError,
+    InvalidRequestError,
+    MethodNotFoundError,
+    InvalidParamsError,
+    A2AError,
+    TaskNotFoundError,
+    TaskNotCancelableError,
+    PushNotificationNotSupportedError,
+    UnsupportedOperationError,
+    ContentType,
+    # Base model
+    A2ABaseModel,
+)
 
-    task_id: str
-    message: Dict[str, Any]
-    context_id: Optional[str] = None
-    metadata: Optional[Dict[str, Any]] = None
-    push_notification: Optional[Dict[str, Any]] = None
-
-
-@dataclass
-class TaskStatus:
-    """Task status information."""
-
-    state: str
-    message: Optional[str] = None
-    progress: Optional[int] = None
-    metadata: Optional[Dict[str, Any]] = None
-
-
-@dataclass
-class Task:
-    """Task representation."""
-
-    id: str
-    status: TaskStatus
-    artifacts: Optional[List[Dict[str, Any]]] = None
-    context_id: Optional[str] = None
-    metadata: Optional[Dict[str, Any]] = None
-    created_at: Optional[datetime] = None
-    updated_at: Optional[datetime] = None
-
-
-# Protocol definitions for dependency injection
-
-
-class TaskStorageProtocol(Protocol):
-    """Protocol for task storage backends."""
-
-    async def save_task(self, task: Task) -> None:
-        """Save or update task."""
-        ...
-
-    async def get_task(self, task_id: str) -> Optional[Task]:
-        """Get task by ID."""
-        ...
-
-    async def list_tasks(self, context_id: Optional[str] = None) -> List[Task]:
-        """List tasks, optionally filtered by context."""
-        ...
-
-    async def delete_task(self, task_id: str) -> None:
-        """Delete task."""
-        ...
-
-
-class EventQueueProtocol(Protocol):
-    """Protocol for event queue backends."""
-
-    async def publish(self, channel: str, event: Dict[str, Any]) -> None:
-        """Publish event to channel."""
-        ...
-
-    async def subscribe(
-        self, channel: str, last_id: Optional[str] = None
-    ) -> AsyncIterator[Dict[str, Any]]:
-        """Subscribe to events on channel."""
-        ...
-
-
-class TaskBackendProtocol(Protocol):
-    """Protocol for task execution backends."""
-
-    async def submit_task(self, task_id: str, message: Dict[str, Any], handler: Any) -> None:
-        """Submit task for execution."""
-        ...
-
-    async def cancel_task(self, task_id: str) -> bool:
-        """Cancel running task."""
-        ...
-
-
-class AgentExecutorProtocol(Protocol):
-    """Protocol for agent executors."""
-
-    async def execute(self, message: Dict[str, Any]) -> Any:
-        """Execute agent logic."""
-        ...
-
-    async def cancel(self) -> None:
-        """Cancel execution."""
-        ...
+# Define what should be imported with `from a2a_drf.types import *`
+__all__ = [
+    # Agent types
+    "AgentCard",
+    "AgentSkill",
+    "AgentCapabilities",
+    "AgentAuthentication",
+    "AgentProvider",
+    "AgentExtension",
+    # Task types
+    "Task",
+    "TaskStatus",
+    "TaskState",
+    # Message types
+    "Message",
+    "Part",
+    "TextPart",
+    "FilePart",
+    "DataPart",
+    "FileContent",
+    # Artifact types
+    "Artifact",
+    # Push notification types
+    "PushNotificationConfig",
+    "PushNotificationToken",
+    "TaskPushNotificationConfig",
+    # JSON-RPC request types
+    "A2ARequest",
+    "SendTaskRequest",
+    "GetTaskRequest",
+    "CancelTaskRequest",
+    "SetTaskPushNotificationRequest",
+    "GetTaskPushNotificationRequest",
+    "DeleteTaskPushNotificationRequest",
+    "TaskResubscriptionRequest",
+    # JSON-RPC response types
+    "JSONRPCResponse",
+    "SendTaskResponse",
+    "GetTaskResponse",
+    "CancelTaskResponse",
+    "SetTaskPushNotificationResponse",
+    "GetTaskPushNotificationResponse",
+    "DeleteTaskPushNotificationResponse",
+    "JSONRPCErrorResponse",
+    # Event types
+    "TaskStatusUpdateEvent",
+    "TaskArtifactUpdateEvent",
+    # Error types
+    "InternalError",
+    "InvalidRequestError",
+    "MethodNotFoundError",
+    "InvalidParamsError",
+    "A2AError",
+    "TaskNotFoundError",
+    "TaskNotCancelableError",
+    "PushNotificationNotSupportedError",
+    "UnsupportedOperationError",
+    # Other types
+    "ContentType",
+    "A2ABaseModel",
+]

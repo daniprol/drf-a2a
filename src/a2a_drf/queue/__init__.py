@@ -1,28 +1,46 @@
 """Queue backends for A2A-DRF."""
 
-from a2a_drf.queue.base import EventQueue
-from a2a_drf.queue.in_memory import InMemoryEventQueue
+from a2a_drf.queue.base import (
+    EventQueue,
+    InMemoryEventQueue,
+    StoredEventQueue,
+)
 
+# Optional backends are conditionally exported
 try:
     from a2a_drf.queue.redis_streams import RedisEventQueue
 
     REDIS_AVAILABLE = True
 except ImportError:
     REDIS_AVAILABLE = False
-    RedisEventQueue = None
+    RedisEventQueue = None  # type: ignore
 
 try:
-    from a2a_drf.queue.django_eventstream import DjangoEventStreamQueue
+    from a2a_drf.queue.django_eventstream import (
+        DjangoEventStreamQueue,
+        DjangoEventStreamStoredQueue,
+    )
 
     EVENTSTREAM_AVAILABLE = True
 except ImportError:
     EVENTSTREAM_AVAILABLE = False
-    DjangoEventStreamQueue = None
+    DjangoEventStreamQueue = None  # type: ignore
+    DjangoEventStreamStoredQueue = None  # type: ignore
 
-__all__ = ["EventQueue", "InMemoryEventQueue"]
+__all__ = [
+    # Base classes
+    "EventQueue",
+    "InMemoryEventQueue",
+    "StoredEventQueue",
+]
 
 if REDIS_AVAILABLE:
     __all__.append("RedisEventQueue")
 
 if EVENTSTREAM_AVAILABLE:
-    __all__.append("DjangoEventStreamQueue")
+    __all__.extend(
+        [
+            "DjangoEventStreamQueue",
+            "DjangoEventStreamStoredQueue",
+        ]
+    )

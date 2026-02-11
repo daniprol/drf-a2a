@@ -6,9 +6,9 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
 authors = [
-    {name = "Your Name", email = "your@email.com"}
+    {name = "A2A-DRF Team", email = "team@a2a-drf.dev"}
 ]
-keywords = ["a2a", "agents", "django", "drf", "ai", "mcp"]
+keywords = ["a2a", "agents", "django", "drf", "ai", "mcp", "agent-protocol"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Developers",
@@ -17,42 +17,74 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Framework :: Django",
     "Framework :: Django :: 4.2",
     "Framework :: Django :: 5.0",
+    "Framework :: Django :: 5.1",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Internet :: WWW/HTTP",
 ]
 
 dependencies = [
-    # Core
+    # Core - always required
     "django>=4.2",
     "djangorestframework>=3.14",
+    "a2a-sdk>=0.3.0",  # Pydantic types & validation
     "pydantic>=2.0",
-    
-    # A2A Protocol
-    "a2a-sdk>=0.3.0",
-    
-    # Queue Backends
-    "django-eventstream>=5.0",
-    "redis>=5.0",
-    
-    # Optional backends
-    "celery>=5.3",
-    "temporalio>=1.0",
-    
-    # Auth
-    "djangorestframework-simplejwt>=5.3",
-    "drf-api-key>=3.0",
-    "django-oauth-toolkit>=2.0",
-    
-    # Docs
     "drf-spectacular>=0.27",
-    
-    # Utils
     "asgiref>=3.7",
     "python-dateutil>=2.8",
+    "structlog>=24.1.0",  # Structured logging
 ]
 
 [project.optional-dependencies]
+# Celery distributed task backend
+celery = [
+    "celery>=5.3",
+]
+
+# Redis Streams event queue (includes Redis client)
+redis = [
+    "redis>=5.0",
+]
+
+# Django EventStream SSE support
+eventstream = [
+    "django-eventstream>=5.0",
+]
+
+# TemporalIO durable workflows backend
+temporal = [
+    "temporalio>=1.5.0",
+]
+
+# JWT Authentication support
+auth-jwt = [
+    "djangorestframework-simplejwt>=5.3",
+]
+
+# API Key Authentication support
+auth-apikey = [
+    "drf-api-key>=3.0",
+]
+
+# OAuth2 Authentication support
+auth-oauth2 = [
+    "django-oauth-toolkit>=2.0",
+]
+
+# Production bundle (Celery + Redis + JWT Auth)
+production = [
+    "a2a-drf[celery,redis,auth-jwt]",
+]
+
+# Everything except auth options
+all = [
+    "a2a-drf[celery,redis,eventstream,temporal]",
+]
+
+# Development dependencies
 dev = [
     # Testing
     "pytest>=8.0",
@@ -60,25 +92,35 @@ dev = [
     "pytest-asyncio>=0.23",
     "pytest-cov>=4.1",
     "factory-boy>=3.3",
+    "faker>=22.0",
+    "pytest-mock>=3.12",
+    "respx>=0.20",  # For mocking HTTP requests
     
     # Linting & Formatting
     "ruff>=0.3.0",
     "mypy>=1.8",
+    "pre-commit>=3.6",
     
     # Type checking
     "django-stubs>=4.0",
     "djangorestframework-stubs>=3.14",
+    "celery-types>=0.22",
     
-    # Docs
+    # Documentation
     "mkdocs>=1.5",
     "mkdocs-material>=9.5",
+    "mkdocstrings[python]>=0.24",
+    
+    # Development tools
+    "just>=1.0",  # Command runner (via pip for non-rust users)
 ]
 
 [project.urls]
-Homepage = "https://github.com/yourusername/a2a-drf"
+Homepage = "https://github.com/a2a-drf/a2a-drf"
 Documentation = "https://a2a-drf.readthedocs.io"
-Repository = "https://github.com/yourusername/a2a-drf.git"
-Issues = "https://github.com/yourusername/a2a-drf/issues"
+Repository = "https://github.com/a2a-drf/a2a-drf.git"
+Issues = "https://github.com/a2a-drf/a2a-drf/issues"
+Changelog = "https://github.com/a2a-drf/a2a-drf/blob/main/CHANGELOG.md"
 
 [build-system]
 requires = ["hatchling"]
@@ -92,20 +134,24 @@ packages = ["src/a2a_drf"]
 target-version = "py310"
 line-length = 100
 select = [
-    "E",
-    "F",
-    "I",
-    "N",
-    "W",
-    "UP",
-    "B",
-    "C4",
-    "SIM",
+    "E",   # pycodestyle errors
+    "F",   # Pyflakes
+    "I",   # isort
+    "N",   # pep8-naming
+    "W",   # pycodestyle warnings
+    "UP",  # pyupgrade
+    "B",   # flake8-bugbear
+    "C4",  # flake8-comprehensions
+    "SIM", # flake8-simplify
+    "RUF", # Ruff-specific rules
 ]
-ignore = ["E501"]
+ignore = ["E501"]  # Line too long (handled by formatter)
 
 [tool.ruff.pydocstyle]
 convention = "google"
+
+[tool.ruff.isort]
+known-first-party = ["a2a_drf"]
 
 # MyPy configuration
 [tool.mypy]
@@ -115,7 +161,12 @@ ignore_missing_imports = true
 warn_unused_ignores = true
 warn_redundant_casts = true
 warn_unused_configs = true
-plugins = ["mypy_django_plugin.main"]
+plugins = ["mypy_django_plugin.main", "pydantic.mypy"]
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
 
 [tool.django-stubs]
 django_settings_module = "tests.settings"
@@ -125,12 +176,26 @@ django_settings_module = "tests.settings"
 DJANGO_SETTINGS_MODULE = "tests.settings"
 python_files = ["test_*.py", "*_test.py"]
 testpaths = ["tests"]
-addopts = "-v --tb=short --cov=a2a_drf --cov-report=term-missing"
+addopts = "-v --tb=short --cov=a2a_drf --cov-report=term-missing --cov-report=html"
+asyncio_mode = "auto"
+markers = [
+    "slow: marks tests as slow (deselect with '-m \"not slow\"')",
+    "integration: marks tests as integration tests",
+    "e2e: marks tests as end-to-end tests",
+    "redis: marks tests that require Redis",
+    "celery: marks tests that require Celery",
+    "temporal: marks tests that require TemporalIO",
+]
 
 # Coverage configuration
 [tool.coverage.run]
 source = ["src/a2a_drf"]
 branch = true
+omit = [
+    "*/tests/*",
+    "*/test_*",
+    "*/migrations/*",
+]
 
 [tool.coverage.report]
 exclude_lines = [
@@ -138,4 +203,34 @@ exclude_lines = [
     "def __repr__",
     "raise AssertionError",
     "raise NotImplementedError",
+    "if __name__ == .__main__.:",
+    "if TYPE_CHECKING:",
+    "@abstractmethod",
 ]
+
+[tool.coverage.html]
+directory = "htmlcov"
+
+# Hatch environments for development
+[tool.hatch.envs.default]
+features = ["dev", "all", "auth-jwt", "auth-apikey", "auth-oauth2"]
+
+[tool.hatch.envs.default.scripts]
+test = "pytest {args}"
+test-cov = "pytest --cov-report=term-missing --cov-report=xml --cov=a2a_drf {args}"
+lint = "ruff check ."
+format = "ruff format ."
+typecheck = "mypy src/a2a_drf"
+all-checks = ["format", "lint", "typecheck", "test-cov"]
+
+[tool.hatch.envs.docs]
+features = ["dev"]
+dependencies = [
+    "mkdocs>=1.5",
+    "mkdocs-material>=9.5",
+]
+
+[tool.hatch.envs.docs.scripts]
+build = "mkdocs build"
+serve = "mkdocs serve"
+deploy = "mkdocs gh-deploy"
