@@ -6,7 +6,7 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = {text = "MIT"}
 authors = [
-    {name = "A2A-DRF Team", email = "team@a2a-drf.dev"}
+    {name = "Daniel Prol", email = "prolcambados@outlook.com"}
 ]
 keywords = ["a2a", "agents", "django", "drf", "ai", "mcp", "agent-protocol"]
 classifiers = [
@@ -116,11 +116,11 @@ dev = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/a2a-drf/a2a-drf"
-Documentation = "https://a2a-drf.readthedocs.io"
-Repository = "https://github.com/a2a-drf/a2a-drf.git"
-Issues = "https://github.com/a2a-drf/a2a-drf/issues"
-Changelog = "https://github.com/a2a-drf/a2a-drf/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/daniprol/drf-a2a"
+Documentation = "https://github.com/daniprol/drf-a2a#readme"
+Repository = "https://github.com/daniprol/drf-a2a.git"
+Issues = "https://github.com/daniprol/drf-a2a/issues"
+Changelog = "https://github.com/daniprol/drf-a2a/releases"
 
 [build-system]
 requires = ["hatchling"]

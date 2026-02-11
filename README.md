@@ -249,7 +249,7 @@ Each agent provides:
 
 - [A2A Protocol Specification](https://github.com/google/A2A)
 - [Django REST Framework](https://www.django-rest-framework.org/)
-- [API Documentation](https://a2a-drf.readthedocs.io) (Swagger/OpenAPI)
+- [Project Page](https://github.com/daniprol/drf-a2a)
 
 ## Contributing
 
@@ -263,8 +263,8 @@ Each agent provides:
 
 ```bash
 # Clone repo
-git clone https://github.com/yourusername/a2a-drf.git
-cd a2a-drf
+git clone https://github.com/daniprol/drf-a2a.git
+cd drf-a2a
 
 # Install with dev dependencies
 uv pip install -e ".[dev]"
