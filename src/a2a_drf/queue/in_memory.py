@@ -1,8 +1,10 @@
 """In-memory queue backend for A2A-DRF (development/testing only)."""
 
 import asyncio
-from typing import Any, Dict, AsyncIterator, Optional, List
+import contextlib
 from collections import defaultdict
+from collections.abc import AsyncIterator
+from typing import Any
 
 from a2a_drf.queue.base import EventQueue
 
@@ -17,8 +19,8 @@ class InMemoryQueue(EventQueue):
     """
 
     def __init__(self):
-        self._channels: Dict[str, List[Dict]] = defaultdict(list)
-        self._subscribers: Dict[str, List[asyncio.Queue]] = defaultdict(list)
+        self._channels: dict[str, list[dict]] = defaultdict(list)
+        self._subscribers: dict[str, list[asyncio.Queue]] = defaultdict(list)
         self._event_counter = 0
         self._closed = False
 
@@ -46,14 +48,12 @@ class InMemoryQueue(EventQueue):
             self._channels[task_id] = self._channels[task_id][-100:]
 
         for queue in self._subscribers[task_id]:
-            try:
+            with contextlib.suppress(Exception):
                 await queue.put(event_with_id)
-            except Exception:
-                pass
 
     async def subscribe(
-        self, task_id: str, last_event_id: Optional[str] = None
-    ) -> AsyncIterator[Dict[str, Any]]:  # type: ignore[override]
+        self, task_id: str, last_event_id: str | None = None
+    ) -> AsyncIterator[dict[str, Any]]:  # type: ignore[override]
         """Subscribe to events on in-memory channel."""
         if self._closed:
             raise RuntimeError("Queue is closed")
@@ -74,9 +74,12 @@ class InMemoryQueue(EventQueue):
                     event = await asyncio.wait_for(queue.get(), timeout=1.0)
                     yield event
 
-                    if event_type := event.get("type"):
-                        if event_type in ["task.completed", "task.failed", "task.canceled"]:
-                            return
+                    if event.get("type") in [
+                        "task.completed",
+                        "task.failed",
+                        "task.canceled",
+                    ]:
+                        return
 
                 except asyncio.TimeoutError:
                     continue

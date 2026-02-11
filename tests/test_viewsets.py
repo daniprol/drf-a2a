@@ -1,14 +1,14 @@
 """Tests for A2A-DRF viewsets."""
 
 import pytest
+from a2a.types import AgentCapabilities, AgentCard, AgentSkill, Message
 from django.test import RequestFactory
 from rest_framework import status
-from a2a.types import AgentCard, AgentCapabilities, AgentSkill, Message
 
-from a2a_drf.factories import create_a2a_viewset
-from a2a_drf.storage.in_memory import InMemoryTaskStorage
-from a2a_drf.queue.in_memory import InMemoryQueue
 from a2a_drf.backend.asyncio import AsyncioTaskBackend
+from a2a_drf.factories import create_a2a_viewset
+from a2a_drf.queue.in_memory import InMemoryQueue
+from a2a_drf.storage.in_memory import InMemoryTaskStorage
 
 
 class MockExecutor:
@@ -83,7 +83,7 @@ class TestA2AViewSet:
         viewset = create_test_viewset()
 
         factory = RequestFactory()
-        request = factory.post(
+        factory.post(
             "/rpc/",
             data={
                 "jsonrpc": "2.0",

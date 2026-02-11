@@ -5,10 +5,10 @@ minimal utilities for JSON-RPC request/response structure.
 """
 
 import json
-from typing import Any, Dict, Optional
+from typing import Any
 
 
-def parse_json_rpc_request(data: bytes) -> Dict[str, Any]:
+def parse_json_rpc_request(data: bytes) -> dict[str, Any]:
     """Parse and validate JSON-RPC 2.0 request structure.
 
     Args:
@@ -23,7 +23,7 @@ def parse_json_rpc_request(data: bytes) -> Dict[str, Any]:
     try:
         parsed = json.loads(data.decode("utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError) as e:
-        raise ValueError(f"Invalid JSON: {e}")
+        raise ValueError(f"Invalid JSON: {e}") from e
 
     # Basic JSON-RPC 2.0 validation
     if not isinstance(parsed, dict):
@@ -43,7 +43,7 @@ def parse_json_rpc_request(data: bytes) -> Dict[str, Any]:
     return parsed
 
 
-def build_json_rpc_response(result: Any, request_id: Any = None) -> Dict[str, Any]:
+def build_json_rpc_response(result: Any, request_id: Any = None) -> dict[str, Any]:
     """Build JSON-RPC 2.0 success response.
 
     Args:
@@ -60,7 +60,7 @@ def build_json_rpc_response(result: Any, request_id: Any = None) -> Dict[str, An
     }
 
 
-def build_json_rpc_error(code: int, message: str, request_id: Any = None, data: Any = None) -> Dict[str, Any]:
+def build_json_rpc_error(code: int, message: str, request_id: Any = None, data: Any = None) -> dict[str, Any]:
     """Build JSON-RPC 2.0 error response.
 
     Args:
@@ -97,17 +97,21 @@ JSONRPC_INTERNAL_ERROR = -32603
 # Custom A2A error codes
 ERROR_TASK_NOT_FOUND = -32001
 ERROR_TASK_NOT_CANCELABLE = -32002
+ERROR_PUSH_NOTIFICATION_NOT_SUPPORTED = -32003
+ERROR_UNSUPPORTED_OPERATION = -32004
 
 
 __all__ = [
-    "parse_json_rpc_request",
-    "build_json_rpc_response",
-    "build_json_rpc_error",
-    "JSONRPC_PARSE_ERROR",
+    "ERROR_PUSH_NOTIFICATION_NOT_SUPPORTED",
+    "ERROR_TASK_NOT_CANCELABLE",
+    "ERROR_TASK_NOT_FOUND",
+    "ERROR_UNSUPPORTED_OPERATION",
+    "JSONRPC_INTERNAL_ERROR",
+    "JSONRPC_INVALID_PARAMS",
     "JSONRPC_INVALID_REQUEST",
     "JSONRPC_METHOD_NOT_FOUND",
-    "JSONRPC_INVALID_PARAMS",
-    "JSONRPC_INTERNAL_ERROR",
-    "ERROR_TASK_NOT_FOUND",
-    "ERROR_TASK_NOT_CANCELABLE",
+    "JSONRPC_PARSE_ERROR",
+    "build_json_rpc_error",
+    "build_json_rpc_response",
+    "parse_json_rpc_request",
 ]

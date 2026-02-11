@@ -12,6 +12,7 @@ from a2a.types import (
     AgentCard,
     AgentExtension,
     AgentProvider,
+    AgentSkill,
     Artifact,
     CancelTaskRequest,
     CancelTaskResponse,
@@ -28,6 +29,8 @@ from a2a.types import (
     InvalidRequestError,
     JSONRPCErrorResponse,
     JSONRPCResponse,
+    ListTaskPushNotificationConfigRequest,
+    ListTaskPushNotificationConfigResponse,
     Message,
     MethodNotFoundError,
     Part,
@@ -50,7 +53,6 @@ from a2a.types import (
     TextPart,
     UnsupportedOperationError,
 )
-from a2a.types import AgentSkill
 
 # Backward-compatible aliases for older a2a-sdk naming.
 AgentAuthentication = None
@@ -62,6 +64,8 @@ DeleteTaskPushNotificationRequest = DeleteTaskPushNotificationConfigRequest
 SetTaskPushNotificationResponse = SetTaskPushNotificationConfigResponse
 GetTaskPushNotificationResponse = GetTaskPushNotificationConfigResponse
 DeleteTaskPushNotificationResponse = DeleteTaskPushNotificationConfigResponse
+ListTaskPushNotificationRequest = ListTaskPushNotificationConfigRequest
+ListTaskPushNotificationResponse = ListTaskPushNotificationConfigResponse
 PushNotificationToken = PushNotificationAuthenticationInfo
 ContentType = str
 FileContent = dict
@@ -98,6 +102,10 @@ __all__ = [
     "InvalidRequestError",
     "JSONRPCErrorResponse",
     "JSONRPCResponse",
+    "ListTaskPushNotificationConfigRequest",
+    "ListTaskPushNotificationConfigResponse",
+    "ListTaskPushNotificationRequest",
+    "ListTaskPushNotificationResponse",
     "Message",
     "MethodNotFoundError",
     "Part",

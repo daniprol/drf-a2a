@@ -1,11 +1,12 @@
 """Tests for A2A-DRF factories."""
 
 import pytest
-from a2a.types import AgentCard, AgentCapabilities, AgentSkill
-from a2a_drf.factories import create_a2a_viewset
-from a2a_drf.storage.in_memory import InMemoryTaskStorage
-from a2a_drf.queue.in_memory import InMemoryQueue
+from a2a.types import AgentCapabilities, AgentCard, AgentSkill
+
 from a2a_drf.backend.asyncio import AsyncioTaskBackend
+from a2a_drf.factories import create_a2a_viewset
+from a2a_drf.queue.in_memory import InMemoryQueue
+from a2a_drf.storage.in_memory import InMemoryTaskStorage
 
 
 class MockExecutor:
@@ -52,70 +53,70 @@ class TestCreateA2AViewSet:
         """Test creating a basic viewset with defaults."""
         agent_card = get_test_agent_card()
 
-        ViewSet = create_a2a_viewset(
+        viewset_cls = create_a2a_viewset(
             agent_card=agent_card,
             agent_executor=MockExecutor(),
         )
 
-        assert ViewSet is not None
-        assert hasattr(ViewSet, "rpc")
-        assert hasattr(ViewSet, "stream")
-        assert hasattr(ViewSet, "agent_card_view")
-        assert ViewSet.agent_card == agent_card
-        assert ViewSet.agent_executor is not None
+        assert viewset_cls is not None
+        assert hasattr(viewset_cls, "rpc")
+        assert hasattr(viewset_cls, "stream")
+        assert hasattr(viewset_cls, "agent_card_view")
+        assert viewset_cls.agent_card == agent_card
+        assert viewset_cls.agent_executor is not None
 
     def test_viewset_with_custom_storage(self):
         """Test creating viewset with custom storage."""
         agent_card = get_test_agent_card()
         storage = InMemoryTaskStorage()
 
-        ViewSet = create_a2a_viewset(
+        viewset_cls = create_a2a_viewset(
             agent_card=agent_card,
             agent_executor=MockExecutor(),
             storage=storage,
         )
 
-        assert ViewSet.storage == storage
+        assert viewset_cls.storage == storage
 
     def test_viewset_with_custom_queue(self):
         """Test creating viewset with custom queue."""
         agent_card = get_test_agent_card()
         queue = InMemoryQueue()
 
-        ViewSet = create_a2a_viewset(
+        viewset_cls = create_a2a_viewset(
             agent_card=agent_card,
             agent_executor=MockExecutor(),
             queue=queue,
         )
 
-        assert ViewSet.queue == queue
+        assert viewset_cls.queue == queue
 
     def test_viewset_with_string_backends(self):
         """Test creating viewset with string backend references."""
         agent_card = get_test_agent_card()
 
-        ViewSet = create_a2a_viewset(
+        viewset_cls = create_a2a_viewset(
             agent_card=agent_card,
             agent_executor=MockExecutor(),
             storage="a2a_drf.storage.in_memory:InMemoryTaskStorage",
             queue="a2a_drf.queue.in_memory:InMemoryQueue",
         )
 
-        assert ViewSet is not None
-        assert hasattr(ViewSet, "storage")
-        assert hasattr(ViewSet, "queue")
+        assert viewset_cls is not None
+        assert hasattr(viewset_cls, "storage")
+        assert hasattr(viewset_cls, "queue")
 
     def test_viewset_class_name(self):
         """Test that viewset gets correct class name."""
         agent_card = get_test_agent_card()
         agent_card.name = "Travel Planner"
 
-        ViewSet = create_a2a_viewset(
+        viewset_cls = create_a2a_viewset(
             agent_card=agent_card,
             agent_executor=MockExecutor(),
         )
 
-        assert ViewSet.__name__ == "TravelPlannerViewSet"
+        assert viewset_cls.__name__ == "TravelPlannerViewSet"
 
     def test_viewset_with_explicit_backend(self):
         """Test creating viewset with explicit backend class."""
@@ -123,13 +124,13 @@ class TestCreateA2AViewSet:
         storage = InMemoryTaskStorage()
         backend = AsyncioTaskBackend(storage=storage)
 
-        ViewSet = create_a2a_viewset(
+        viewset_cls = create_a2a_viewset(
             agent_card=agent_card,
             agent_executor=MockExecutor(),
             backend=backend,
         )
 
-        assert ViewSet.backend == backend
+        assert viewset_cls.backend == backend
 
 
 class TestSettingsIntegration:
@@ -137,7 +138,7 @@ class TestSettingsIntegration:
 
     def test_get_default_settings(self):
         """Test getting default settings."""
-        from a2a_drf.settings import get_a2a_settings, A2ADrfSettings
+        from a2a_drf.settings import A2ADrfSettings, get_a2a_settings
 
         settings = get_a2a_settings()
 

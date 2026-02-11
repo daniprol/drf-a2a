@@ -4,21 +4,20 @@ This module provides A2A-specific exceptions that align with the a2a-sdk
 exception hierarchy and JSON-RPC error codes.
 """
 
-from rest_framework.exceptions import APIException
-from typing import Optional, Dict, Any
 
 # Re-export a2a-sdk exceptions
 from a2a.types import (
     A2AError,
     InternalError,
+    InvalidParamsError,
     InvalidRequestError,
     MethodNotFoundError,
-    InvalidParamsError,
-    TaskNotFoundError,
-    TaskNotCancelableError,
     PushNotificationNotSupportedError,
+    TaskNotCancelableError,
+    TaskNotFoundError,
     UnsupportedOperationError,
 )
+from rest_framework.exceptions import APIException
 
 
 class A2ADRFError(APIException):
@@ -36,6 +35,8 @@ class A2ADRFError(APIException):
     SERVER_ERROR = -32000
     TASK_NOT_FOUND = -32001
     TASK_NOT_CANCELABLE = -32002
+    PUSH_NOTIFICATION_NOT_SUPPORTED = -32003
+    UNSUPPORTED_OPERATION = -32004
 
     status_code = 500
     json_rpc_code = INTERNAL_ERROR
@@ -44,9 +45,9 @@ class A2ADRFError(APIException):
 
     def __init__(
         self,
-        detail: Optional[str] = None,
-        code: Optional[str] = None,
-        json_rpc_code: Optional[int] = None,
+        detail: str | None = None,
+        code: str | None = None,
+        json_rpc_code: int | None = None,
     ):
         self.json_rpc_code = json_rpc_code or self.json_rpc_code
         super().__init__(detail, code)
@@ -70,6 +71,8 @@ def get_http_status(json_rpc_code: int) -> int:
         A2ADRFError.SERVER_ERROR: 500,
         A2ADRFError.TASK_NOT_FOUND: 404,
         A2ADRFError.TASK_NOT_CANCELABLE: 409,
+        A2ADRFError.PUSH_NOTIFICATION_NOT_SUPPORTED: 501,
+        A2ADRFError.UNSUPPORTED_OPERATION: 501,
     }
     return status_map.get(json_rpc_code, 500)
 
@@ -90,10 +93,15 @@ def a2a_exception_to_drf(error: A2AError) -> A2ADRFError:
         InternalError: (A2ADRFError.INTERNAL_ERROR, 500),
         TaskNotFoundError: (A2ADRFError.TASK_NOT_FOUND, 404),
         TaskNotCancelableError: (A2ADRFError.TASK_NOT_CANCELABLE, 409),
+        PushNotificationNotSupportedError: (
+            A2ADRFError.PUSH_NOTIFICATION_NOT_SUPPORTED,
+            501,
+        ),
+        UnsupportedOperationError: (A2ADRFError.UNSUPPORTED_OPERATION, 501),
     }
 
     error_type = type(error)
-    json_rpc_code, http_status = exception_map.get(error_type, (A2ADRFError.INTERNAL_ERROR, 500))
+    json_rpc_code, _http_status = exception_map.get(error_type, (A2ADRFError.INTERNAL_ERROR, 500))
 
     return A2ADRFError(detail=str(error), json_rpc_code=json_rpc_code)
 
@@ -101,16 +109,16 @@ def a2a_exception_to_drf(error: A2AError) -> A2ADRFError:
 __all__ = [
     # DRF-specific
     "A2ADRFError",
-    "get_http_status",
-    "a2a_exception_to_drf",
     # Re-export from a2a-sdk
     "A2AError",
     "InternalError",
+    "InvalidParamsError",
     "InvalidRequestError",
     "MethodNotFoundError",
-    "InvalidParamsError",
-    "TaskNotFoundError",
-    "TaskNotCancelableError",
     "PushNotificationNotSupportedError",
+    "TaskNotCancelableError",
+    "TaskNotFoundError",
     "UnsupportedOperationError",
+    "a2a_exception_to_drf",
+    "get_http_status",
 ]

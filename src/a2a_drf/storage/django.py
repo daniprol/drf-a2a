@@ -1,7 +1,8 @@
 """Django ORM storage backend for A2A-DRF."""
 
-from typing import Any, Dict, List, Optional
 from datetime import datetime
+from typing import Any
+
 from asgiref.sync import sync_to_async
 
 try:
@@ -12,8 +13,9 @@ except ImportError:
     DJANGO_AVAILABLE = False
     models = None  # type: ignore
 
-from a2a.types import Task, TaskStatus, Artifact
-from a2a_drf.storage.base import TaskStorage, EventStorage
+from a2a.types import Artifact, Task, TaskStatus
+
+from a2a_drf.storage.base import EventStorage, TaskStorage
 
 
 class A2ATaskModel(models.Model):
@@ -145,7 +147,7 @@ class A2AEventModel(models.Model):
         # Composite unique constraint
         unique_together = [["task_id", "event_id"]]
 
-    def to_event(self) -> Dict[str, Any]:
+    def to_event(self) -> dict[str, Any]:
         """Convert model instance to event dict."""
         return {
             **self.event_data,
@@ -184,7 +186,7 @@ class DjangoTaskStorage(TaskStorage):
         self.model_class.objects.update_or_create(task_id=task.id, defaults=defaults)
 
     @sync_to_async
-    def get_task(self, task_id: str) -> Optional[Task]:
+    def get_task(self, task_id: str) -> Task | None:
         """Get task by ID."""
         try:
             obj = self.model_class.objects.get(task_id=task_id)
@@ -222,8 +224,8 @@ class DjangoTaskStorage(TaskStorage):
 
     @sync_to_async
     def list_tasks(
-        self, context_id: Optional[str] = None, limit: int = 100, offset: int = 0
-    ) -> List[Task]:
+        self, context_id: str | None = None, limit: int = 100, offset: int = 0
+    ) -> list[Task]:
         """List tasks, optionally filtered by context."""
         queryset = self.model_class.objects.all()
 
@@ -297,7 +299,7 @@ class DjangoEventStorage(EventStorage):
         return event_id
 
     @sync_to_async
-    def get_events_for_task(self, task_id: str, limit: int = 1000) -> List[Dict[str, Any]]:
+    def get_events_for_task(self, task_id: str, limit: int = 1000) -> list[dict[str, Any]]:
         """Get all events for a task."""
         events = self.model_class.objects.filter(task_id=task_id).order_by("created_at")[:limit]
 
@@ -328,8 +330,9 @@ class DjangoEventStorage(EventStorage):
     @sync_to_async
     def cleanup_old_events(self, max_age_hours: int = 24) -> int:
         """Delete events older than specified hours."""
-        from django.utils import timezone
         from datetime import timedelta
+
+        from django.utils import timezone
 
         cutoff_time = timezone.now() - timedelta(hours=max_age_hours)
 

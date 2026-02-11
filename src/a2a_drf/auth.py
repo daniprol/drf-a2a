@@ -4,14 +4,15 @@ This module provides utilities for configuring authentication based on
 the A2A protocol Agent Card security declarations.
 """
 
-from typing import Any, Dict, List, Optional, Type
-from rest_framework.authentication import BaseAuthentication
+from typing import Any
+
 from a2a.types import AgentCard
+from rest_framework.authentication import BaseAuthentication
 
 
 def infer_authentication_from_card(
-    agent_card: AgentCard, explicit_auth: Optional[List[Type[BaseAuthentication]]] = None
-) -> List[Type[BaseAuthentication]]:
+    agent_card: AgentCard, explicit_auth: list[type[BaseAuthentication]] | None = None
+) -> list[type[BaseAuthentication]]:
     """Infer DRF authentication classes from Agent Card security.
 
     If explicit_auth is provided, it takes precedence. Otherwise, this function
@@ -42,7 +43,7 @@ def infer_authentication_from_card(
         return explicit_auth
 
     # Default to no authentication (public agent)
-    auth_classes: List[Type[BaseAuthentication]] = []
+    auth_classes: list[type[BaseAuthentication]] = []
 
     security_schemes = (
         getattr(agent_card, "security_schemes", None)
@@ -112,7 +113,7 @@ def infer_authentication_from_card(
 
 
 def configure_agent_card_security(
-    agent_card: AgentCard, authentication_classes: List[Type[BaseAuthentication]]
+    agent_card: AgentCard, authentication_classes: list[type[BaseAuthentication]]
 ) -> AgentCard:
     """Configure Agent Card security based on DRF authentication classes.
 
@@ -128,8 +129,8 @@ def configure_agent_card_security(
     """
     from a2a.types import APIKeySecurityScheme, HTTPAuthSecurityScheme
 
-    security_schemes: Dict[str, Any] = {}
-    security: List[Dict[str, List[str]]] = []
+    security_schemes: dict[str, Any] = {}
+    security: list[dict[str, list[str]]] = []
 
     for auth_class in authentication_classes:
         auth = auth_class() if isinstance(auth_class, type) else auth_class
@@ -163,6 +164,6 @@ def configure_agent_card_security(
 
 
 __all__ = [
-    "infer_authentication_from_card",
     "configure_agent_card_security",
+    "infer_authentication_from_card",
 ]

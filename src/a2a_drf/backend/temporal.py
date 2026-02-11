@@ -5,7 +5,7 @@ from __future__ import annotations
 import inspect
 import logging
 from datetime import timedelta
-from typing import Any, Dict, Optional
+from typing import Any
 
 from a2a.types import Message, Task, TaskState, TaskStatus
 
@@ -65,9 +65,8 @@ class TemporalTaskBackend(TaskBackend):
 
     @staticmethod
     def _get_workflow_id(task_id: str, task: Task | None) -> str:
-        if task and task.metadata:
-            if workflow_id := task.metadata.get("_temporal_workflow_id"):
-                return str(workflow_id)
+        if task and task.metadata and (workflow_id := task.metadata.get("_temporal_workflow_id")):
+            return str(workflow_id)
         return task_id
 
     async def submit_task(self, task: Task, message: Message, executor: AgentExecutor) -> None:
@@ -88,7 +87,7 @@ class TemporalTaskBackend(TaskBackend):
         )
         await self.storage.save_task(updated_task)
 
-        start_kwargs: Dict[str, Any] = {
+        start_kwargs: dict[str, Any] = {
             "id": workflow_id,
             "task_queue": self.task_queue,
             "args": (
@@ -119,7 +118,7 @@ class TemporalTaskBackend(TaskBackend):
             logger.exception("Failed to cancel Temporal workflow %s", workflow_id)
             return False
 
-    async def get_task_status(self, task_id: str) -> Optional[TaskStatus]:
+    async def get_task_status(self, task_id: str) -> TaskStatus | None:
         """Get Temporal workflow status."""
         task = await self.storage.get_task(task_id)
         workflow_id = self._get_workflow_id(task_id, task)
@@ -137,7 +136,7 @@ class A2AWorkflow:
     """Example Temporal workflow for A2A task execution."""
 
     @staticmethod
-    async def run(message: Dict[str, Any], handler_module: str, handler_class: str) -> Dict[str, Any]:
+    async def run(message: dict[str, Any], handler_module: str, handler_class: str) -> dict[str, Any]:
         """Execute A2A task inside a Temporal workflow context."""
         from temporalio import workflow
 
@@ -149,8 +148,8 @@ class A2AWorkflow:
 
 
 async def execute_a2a_activity(
-    message: Dict[str, Any], handler_module: str, handler_class: str
-) -> Dict[str, Any]:
+    message: dict[str, Any], handler_module: str, handler_class: str
+) -> dict[str, Any]:
     """Temporal activity to execute A2A task."""
     import importlib
 
@@ -159,10 +158,7 @@ async def execute_a2a_activity(
     handler = handler_cls()
 
     try:
-        if hasattr(handler, "execute"):
-            result = handler.execute(message)
-        else:
-            result = handler(message)
+        result = handler.execute(message) if hasattr(handler, "execute") else handler(message)
 
         if inspect.isawaitable(result):
             result = await result

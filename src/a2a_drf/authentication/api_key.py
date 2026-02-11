@@ -1,12 +1,12 @@
 """API Key authentication for A2A-DRF."""
 
-from typing import Optional, Tuple, Any
-from rest_framework.request import Request
+from typing import Any
+
 from rest_framework.exceptions import AuthenticationFailed
+from rest_framework.request import Request
 
 try:
     from rest_framework_api_key.models import APIKey
-    from rest_framework_api_key.permissions import BaseHasAPIKey
 
     API_KEY_AVAILABLE = True
 except ImportError:
@@ -33,7 +33,7 @@ class APIKeyAuthentication(A2AAuthentication):
                 "Install with: pip install drf-api-key"
             )
 
-    def authenticate(self, request: Request) -> Optional[Tuple[Any, Any]]:
+    def authenticate(self, request: Request) -> tuple[Any, Any] | None:
         """Authenticate using API key."""
         # Try header first
         key = request.headers.get(self.header)
@@ -55,8 +55,8 @@ class APIKeyAuthentication(A2AAuthentication):
             user = APIKeyUser(api_key)
             return (user, api_key)
 
-        except APIKey.DoesNotExist:
-            raise AuthenticationFailed("Invalid API key")
+        except APIKey.DoesNotExist as exc:
+            raise AuthenticationFailed("Invalid API key") from exc
 
     def authenticate_header(self, request: Request) -> str:
         """Return WWW-Authenticate header."""
@@ -94,7 +94,7 @@ class SimpleAPIKeyAuthentication(A2AAuthentication):
         self.key_validator = key_validator
         self.valid_keys = set(valid_keys) if valid_keys else set()
 
-    def authenticate(self, request: Request) -> Optional[Tuple[Any, Any]]:
+    def authenticate(self, request: Request) -> tuple[Any, Any] | None:
         """Authenticate using API key."""
         key = request.headers.get(self.header)
 

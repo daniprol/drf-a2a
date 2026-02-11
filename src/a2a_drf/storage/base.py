@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import Any, AsyncIterator, Dict, List, Optional
+from collections.abc import AsyncIterator
+from typing import Any
 
 from a2a.types import Artifact, Task, TaskStatus
 
@@ -17,7 +18,7 @@ class TaskStorage(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def get_task(self, task_id: str) -> Optional[Task]:
+    async def get_task(self, task_id: str) -> Task | None:
         """Get a task by ID."""
         raise NotImplementedError
 
@@ -33,8 +34,8 @@ class TaskStorage(ABC):
 
     @abstractmethod
     async def list_tasks(
-        self, context_id: Optional[str] = None, limit: int = 100, offset: int = 0
-    ) -> List[Task]:
+        self, context_id: str | None = None, limit: int = 100, offset: int = 0
+    ) -> list[Task]:
         """List tasks, optionally filtered by context."""
         raise NotImplementedError
 
@@ -53,14 +54,14 @@ class EventStorage(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def get_events_for_task(self, task_id: str, limit: int = 1000) -> List[Dict[str, Any]]:
+    async def get_events_for_task(self, task_id: str, limit: int = 1000) -> list[dict[str, Any]]:
         """Get all events for a task."""
         raise NotImplementedError
 
     @abstractmethod
     async def get_events_since(
         self, task_id: str, after_event_id: str, limit: int = 1000
-    ) -> AsyncIterator[Dict[str, Any]]:
+    ) -> AsyncIterator[dict[str, Any]]:
         """Get events after an event id."""
         raise NotImplementedError
 
@@ -70,7 +71,7 @@ class EventStorage(ABC):
         raise NotImplementedError
 
 
-def serialize_event(event: Any) -> Dict[str, Any]:
+def serialize_event(event: Any) -> dict[str, Any]:
     """Serialize an event object to a plain dictionary."""
     if hasattr(event, "model_dump"):
         return event.model_dump(by_alias=True)

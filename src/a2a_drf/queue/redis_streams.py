@@ -4,13 +4,13 @@ This module provides a Redis Streams-based event queue with optional
 persistence for event replay support.
 """
 
-from typing import Any, Dict, AsyncIterator, Optional
-import json
 import asyncio
-from datetime import datetime
+import contextlib
+import json
 import logging
+from collections.abc import AsyncIterator
+from typing import Any
 
-from a2a.types import TaskStatusUpdateEvent, TaskArtifactUpdateEvent
 from a2a_drf.queue.base import StoredEventQueue
 
 try:
@@ -95,15 +95,15 @@ class RedisEventQueue(StoredEventQueue):
         self.max_stream_length = max_stream_length
         self.block_timeout_ms = block_timeout_ms
 
-        self._subscribers: Dict[str, asyncio.Queue] = {}
+        self._subscribers: dict[str, asyncio.Queue] = {}
         self._running = False
-        self._reader_task: Optional[asyncio.Task] = None
+        self._reader_task: asyncio.Task | None = None
 
     def _get_stream_key(self, task_id: str) -> str:
         """Get the Redis stream key for a task."""
         return f"{self.stream_prefix}:{task_id}"
 
-    async def _publish_to_subscribers(self, task_id: str, event_data: Dict[str, Any]) -> None:
+    async def _publish_to_subscribers(self, task_id: str, event_data: dict[str, Any]) -> None:
         """Publish event to Redis Stream and local subscribers."""
         stream_key = self._get_stream_key(task_id)
 
@@ -125,9 +125,9 @@ class RedisEventQueue(StoredEventQueue):
             logger.error(f"Failed to publish to Redis: {e}")
             raise
 
-    async def _subscribe_live(self, task_id: str) -> AsyncIterator[Dict[str, Any]]:
+    async def _subscribe_live(self, task_id: str) -> AsyncIterator[dict[str, Any]]:
         """Subscribe to live events from Redis Stream."""
-        stream_key = self._get_stream_key(task_id)
+        self._get_stream_key(task_id)
 
         # Create local queue for this subscriber
         queue = asyncio.Queue()
@@ -163,7 +163,7 @@ class RedisEventQueue(StoredEventQueue):
                 # Check all subscribed streams
                 if self._subscribers:
                     streams = {
-                        self._get_stream_key(task_id): "$" for task_id in self._subscribers.keys()
+                        self._get_stream_key(task_id): "$" for task_id in self._subscribers
                     }
 
                     messages = await self.redis.xread(
@@ -190,7 +190,7 @@ class RedisEventQueue(StoredEventQueue):
 
     async def get_events_since(
         self, task_id: str, after_event_id: str, limit: int = 1000
-    ) -> AsyncIterator[Dict[str, Any]]:
+    ) -> AsyncIterator[dict[str, Any]]:
         """Get events from Redis Stream since a specific ID."""
         stream_key = self._get_stream_key(task_id)
 
@@ -224,10 +224,8 @@ class RedisEventQueue(StoredEventQueue):
 
         if self._reader_task:
             self._reader_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._reader_task
-            except asyncio.CancelledError:
-                pass
 
         self._subscribers.clear()
 
@@ -247,7 +245,7 @@ class RedisEventQueue(StoredEventQueue):
         deleted = await self.redis.delete(stream_key)
         return deleted
 
-    async def get_stream_info(self, task_id: str) -> Dict[str, Any]:
+    async def get_stream_info(self, task_id: str) -> dict[str, Any]:
         """Get information about a task's stream.
 
         Args:

@@ -1,11 +1,12 @@
 """In-memory storage backend for A2A-DRF (development/testing only)."""
 
-from typing import Any, Dict, List, Optional
-from datetime import datetime
 import asyncio
+from datetime import datetime
+from typing import Any
 
-from a2a.types import Task, TaskStatus, Artifact
-from a2a_drf.storage.base import TaskStorage, EventStorage
+from a2a.types import Artifact, Task, TaskStatus
+
+from a2a_drf.storage.base import EventStorage, TaskStorage
 
 
 class InMemoryTaskStorage(TaskStorage):
@@ -18,7 +19,7 @@ class InMemoryTaskStorage(TaskStorage):
     """
 
     def __init__(self):
-        self._tasks: Dict[str, Task] = {}
+        self._tasks: dict[str, Task] = {}
         self._lock = asyncio.Lock()
 
     async def save_task(self, task: Task) -> None:
@@ -26,7 +27,7 @@ class InMemoryTaskStorage(TaskStorage):
         async with self._lock:
             self._tasks[task.id] = task
 
-    async def get_task(self, task_id: str) -> Optional[Task]:
+    async def get_task(self, task_id: str) -> Task | None:
         """Get task by ID."""
         async with self._lock:
             return self._tasks.get(task_id)
@@ -52,8 +53,8 @@ class InMemoryTaskStorage(TaskStorage):
             task.artifacts = artifacts
 
     async def list_tasks(
-        self, context_id: Optional[str] = None, limit: int = 100, offset: int = 0
-    ) -> List[Task]:
+        self, context_id: str | None = None, limit: int = 100, offset: int = 0
+    ) -> list[Task]:
         """List tasks, optionally filtered by context."""
         async with self._lock:
             tasks = list(self._tasks.values())
@@ -83,8 +84,8 @@ class InMemoryEventStorage(EventStorage):
     """
 
     def __init__(self):
-        self._events: Dict[str, List[Dict[str, Any]]] = {}
-        self._event_ids: Dict[str, int] = {}
+        self._events: dict[str, list[dict[str, Any]]] = {}
+        self._event_ids: dict[str, int] = {}
         self._lock = asyncio.Lock()
 
     def _get_next_event_id(self, task_id: str) -> str:
@@ -116,7 +117,7 @@ class InMemoryEventStorage(EventStorage):
 
             return event_id
 
-    async def get_events_for_task(self, task_id: str, limit: int = 1000) -> List[Dict[str, Any]]:
+    async def get_events_for_task(self, task_id: str, limit: int = 1000) -> list[dict[str, Any]]:
         """Get all events for a task."""
         async with self._lock:
             events = self._events.get(task_id, [])

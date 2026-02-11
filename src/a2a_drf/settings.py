@@ -2,36 +2,48 @@
 
 from dataclasses import dataclass, field
 from importlib import import_module
-from typing import Any, Dict, Literal, Optional, Type
+from typing import Any, Literal
 
-BackendKind = Literal["storage", "queue", "task"]
+BackendKind = Literal["storage", "queue", "task", "notification_store", "notification_sender"]
 
-STORAGE_BACKEND_SHORTCUTS: Dict[str, str] = {
+STORAGE_BACKEND_SHORTCUTS: dict[str, str] = {
     "django": "a2a_drf.storage.django:DjangoTaskStorage",
     "memory": "a2a_drf.storage.in_memory:InMemoryTaskStorage",
 }
 
-QUEUE_BACKEND_SHORTCUTS: Dict[str, str] = {
+QUEUE_BACKEND_SHORTCUTS: dict[str, str] = {
     "memory": "a2a_drf.queue.in_memory:InMemoryQueue",
     "memory_queue": "a2a_drf.queue.in_memory:InMemoryQueue",
     "redis": "a2a_drf.queue.redis_streams:RedisEventQueue",
     "eventstream": "a2a_drf.queue.django_eventstream:DjangoEventStreamQueue",
 }
 
-TASK_BACKEND_SHORTCUTS: Dict[str, str] = {
+TASK_BACKEND_SHORTCUTS: dict[str, str] = {
     "asyncio": "a2a_drf.backend.asyncio:AsyncioTaskBackend",
     "celery": "a2a_drf.backend.celery:CeleryTaskBackend",
     "temporal": "a2a_drf.backend.temporal:TemporalTaskBackend",
 }
 
-ALL_BACKEND_SHORTCUTS: Dict[str, str] = {
+NOTIFICATION_STORE_BACKEND_SHORTCUTS: dict[str, str] = {
+    "notification_memory": "a2a_drf.notifications.store.in_memory:InMemoryPushNotificationConfigStore",
+    "notification_django": "a2a_drf.notifications.store.django:DjangoPushNotificationConfigStore",
+}
+
+NOTIFICATION_SENDER_BACKEND_SHORTCUTS: dict[str, str] = {
+    "notification_httpx": "a2a_drf.notifications.sender.httpx_async:HTTPXPushNotificationSender",
+    "notification_celery": "a2a_drf.notifications.sender.celery:CeleryPushNotificationSender",
+}
+
+ALL_BACKEND_SHORTCUTS: dict[str, str] = {
     **TASK_BACKEND_SHORTCUTS,
     **QUEUE_BACKEND_SHORTCUTS,
     **STORAGE_BACKEND_SHORTCUTS,
+    **NOTIFICATION_STORE_BACKEND_SHORTCUTS,
+    **NOTIFICATION_SENDER_BACKEND_SHORTCUTS,
 }
 
 
-def resolve_backend_spec(backend_spec: str, kind: Optional[BackendKind] = None) -> str:
+def resolve_backend_spec(backend_spec: str, kind: BackendKind | None = None) -> str:
     """Resolve a shortcut backend spec to a full `module:Class` path."""
     if ":" in backend_spec:
         return backend_spec
@@ -42,6 +54,10 @@ def resolve_backend_spec(backend_spec: str, kind: Optional[BackendKind] = None) 
         return QUEUE_BACKEND_SHORTCUTS.get(backend_spec, backend_spec)
     if kind == "task":
         return TASK_BACKEND_SHORTCUTS.get(backend_spec, backend_spec)
+    if kind == "notification_store":
+        return NOTIFICATION_STORE_BACKEND_SHORTCUTS.get(backend_spec, backend_spec)
+    if kind == "notification_sender":
+        return NOTIFICATION_SENDER_BACKEND_SHORTCUTS.get(backend_spec, backend_spec)
 
     return ALL_BACKEND_SHORTCUTS.get(backend_spec, backend_spec)
 
@@ -59,9 +75,9 @@ class A2ADrfSettings:
     TASK_BACKEND: str = "a2a_drf.backend.asyncio:AsyncioTaskBackend"
 
     # Keyword arguments for backend instantiation
-    STORAGE_KWARGS: Dict[str, Any] = field(default_factory=dict)
-    QUEUE_KWARGS: Dict[str, Any] = field(default_factory=dict)
-    TASK_KWARGS: Dict[str, Any] = field(default_factory=dict)
+    STORAGE_KWARGS: dict[str, Any] = field(default_factory=dict)
+    QUEUE_KWARGS: dict[str, Any] = field(default_factory=dict)
+    TASK_KWARGS: dict[str, Any] = field(default_factory=dict)
 
     # Event settings
     EVENT_RETENTION_HOURS: int = 24
@@ -69,6 +85,19 @@ class A2ADrfSettings:
 
     # Auth settings
     AUTH_INFER_FROM_CARD: bool = True
+
+    # Push notification settings
+    PUSH_NOTIFICATIONS_ENABLED: bool | None = None
+    ALLOW_INSECURE_NOTIFICATION_URLS: bool = False
+    NOTIFICATION_CONFIG_STORE: str | None = (
+        "a2a_drf.notifications.store.in_memory:InMemoryPushNotificationConfigStore"
+    )
+    NOTIFICATION_SENDER: str | None = None
+    NOTIFICATION_CONFIG_STORE_KWARGS: dict[str, Any] = field(default_factory=dict)
+    NOTIFICATION_SENDER_KWARGS: dict[str, Any] = field(default_factory=dict)
+    NOTIFICATION_HTTP_TIMEOUT_SECONDS: float = 10.0
+    NOTIFICATION_MAX_RETRIES: int = 3
+    NOTIFICATION_RETRY_BACKOFF_SECONDS: float = 0.5
 
     def get_storage_backend(self) -> Any:
         """Instantiate and return the configured storage backend."""
@@ -101,7 +130,37 @@ class A2ADrfSettings:
                 return self._instantiate_backend(backend_spec, kwargs)
             raise
 
-    def _instantiate_backend(self, backend_spec: str, kwargs: Dict[str, Any]) -> Any:
+    def get_notification_config_store(self) -> Any:
+        """Instantiate and return the configured push notification config store."""
+        if not self.NOTIFICATION_CONFIG_STORE:
+            return None
+
+        backend_spec = resolve_backend_spec(
+            self.NOTIFICATION_CONFIG_STORE,
+            kind="notification_store",
+        )
+        return self._instantiate_backend(backend_spec, self.NOTIFICATION_CONFIG_STORE_KWARGS)
+
+    def get_notification_sender(self, config_store: Any) -> Any:
+        """Instantiate and return the configured push notification sender."""
+        if not self.NOTIFICATION_SENDER:
+            return None
+
+        kwargs = dict(self.NOTIFICATION_SENDER_KWARGS)
+        if "config_store" not in kwargs:
+            kwargs["config_store"] = config_store
+        if "timeout_seconds" not in kwargs:
+            kwargs["timeout_seconds"] = self.NOTIFICATION_HTTP_TIMEOUT_SECONDS
+        if "max_retries" not in kwargs:
+            kwargs["max_retries"] = self.NOTIFICATION_MAX_RETRIES
+
+        backend_spec = resolve_backend_spec(
+            self.NOTIFICATION_SENDER,
+            kind="notification_sender",
+        )
+        return self._instantiate_backend(backend_spec, kwargs)
+
+    def _instantiate_backend(self, backend_spec: str, kwargs: dict[str, Any]) -> Any:
         """Instantiate a backend from its module path.
 
         Args:
@@ -159,7 +218,7 @@ def get_a2a_settings() -> A2ADrfSettings:
 
 
 # Convenience function for lazy loading in factories
-def load_backend_class(backend_spec: str, kind: Optional[BackendKind] = None) -> Type:
+def load_backend_class(backend_spec: str, kind: BackendKind | None = None) -> type:
     """Load a backend class from its module path.
 
     Args:

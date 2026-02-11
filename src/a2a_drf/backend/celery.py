@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from typing import Any, Dict, Optional
+from typing import Any
 
 from a2a.types import Message, Task, TaskState, TaskStatus
 
@@ -82,7 +82,7 @@ class CeleryTaskBackend(TaskBackend):
             executor = executor_cls()
             message = Message.model_validate(message_data)
 
-            async def run() -> Dict[str, Any]:
+            async def run() -> dict[str, Any]:
                 try:
                     if not self.use_result_backend:
                         await self._update_task_status(task_id, TaskStatus(state=TaskState.working))
@@ -128,9 +128,8 @@ class CeleryTaskBackend(TaskBackend):
 
     @staticmethod
     def _get_celery_task_id(task_id: str, task: Task | None) -> str:
-        if task and task.metadata:
-            if metadata_task_id := task.metadata.get("_celery_task_id"):
-                return str(metadata_task_id)
+        if task and task.metadata and (metadata_task_id := task.metadata.get("_celery_task_id")):
+            return str(metadata_task_id)
         return task_id
 
     async def submit_task(self, task: Task, message: Message, executor: AgentExecutor) -> None:
@@ -181,7 +180,7 @@ class CeleryTaskBackend(TaskBackend):
         await self._update_task_status(task_id, TaskStatus(state=TaskState.canceled))
         return True
 
-    async def get_task_status(self, task_id: str) -> Optional[TaskStatus]:
+    async def get_task_status(self, task_id: str) -> TaskStatus | None:
         """Get Celery task status."""
         task = await self.storage.get_task(task_id)
 
@@ -206,12 +205,12 @@ class CeleryResultBackendStorage(TaskStorage):
             raise ImportError("Celery is required for CeleryResultBackendStorage")
 
         self.celery = celery_app
-        self._tasks: Dict[str, Task] = {}
+        self._tasks: dict[str, Task] = {}
 
     async def save_task(self, task: Task) -> None:
         self._tasks[task.id] = task
 
-    async def get_task(self, task_id: str) -> Optional[Task]:
+    async def get_task(self, task_id: str) -> Task | None:
         if task_id in self._tasks:
             return self._tasks[task_id]
 
@@ -245,7 +244,7 @@ class CeleryResultBackendStorage(TaskStorage):
         artifacts.append(artifact)
         task.artifacts = artifacts
 
-    async def list_tasks(self, context_id: Optional[str] = None, limit: int = 100, offset: int = 0):
+    async def list_tasks(self, context_id: str | None = None, limit: int = 100, offset: int = 0):
         tasks = list(self._tasks.values())
         if context_id:
             tasks = [t for t in tasks if t.context_id == context_id]

@@ -4,7 +4,10 @@ from a2a_drf.queue.base import EventQueue, InMemoryEventQueue, StoredEventQueue
 from a2a_drf.queue.in_memory import InMemoryQueue
 
 try:
-    from a2a_drf.queue.django_eventstream import DjangoEventStreamQueue, DjangoEventStreamStoredQueue
+    from a2a_drf.queue.django_eventstream import (
+        DjangoEventStreamQueue,
+        DjangoEventStreamStoredQueue,
+    )
 except Exception:  # pragma: no cover - optional dependency.
     DjangoEventStreamQueue = None  # type: ignore[assignment]
     DjangoEventStreamStoredQueue = None  # type: ignore[assignment]

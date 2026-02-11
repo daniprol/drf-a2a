@@ -1,16 +1,17 @@
 """Authentication backends for A2A-DRF."""
 
 from abc import ABC, abstractmethod
+from typing import Any
+
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.request import Request
-from typing import Optional, Tuple, Any
 
 
 class A2AAuthentication(BaseAuthentication, ABC):
     """Base class for A2A authentication."""
 
     @abstractmethod
-    def authenticate(self, request: Request) -> Optional[Tuple[Any, Any]]:
+    def authenticate(self, request: Request) -> tuple[Any, Any] | None:
         """Authenticate request and return (user, auth) tuple or None."""
         pass
 
@@ -28,7 +29,7 @@ class MultiAuthentication(BaseAuthentication):
     def __init__(self, *authenticators):
         self.authenticators = authenticators
 
-    def authenticate(self, request: Request) -> Optional[Tuple[Any, Any]]:
+    def authenticate(self, request: Request) -> tuple[Any, Any] | None:
         """Try each authenticator in order."""
         for auth_class in self.authenticators:
             try:

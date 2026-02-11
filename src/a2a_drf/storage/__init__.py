@@ -3,13 +3,13 @@
 Provides task and event storage implementations.
 """
 
-from a2a_drf.storage.base import TaskStorage, EventStorage
-from a2a_drf.storage.in_memory import InMemoryTaskStorage, InMemoryEventStorage, InMemoryStorage
+from a2a_drf.storage.base import EventStorage, TaskStorage
+from a2a_drf.storage.in_memory import InMemoryEventStorage, InMemoryStorage, InMemoryTaskStorage
 
 __all__ = [
-    "TaskStorage",
     "EventStorage",
-    "InMemoryTaskStorage",
     "InMemoryEventStorage",
     "InMemoryStorage",
+    "InMemoryTaskStorage",
+    "TaskStorage",
 ]

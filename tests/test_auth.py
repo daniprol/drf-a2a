@@ -1,7 +1,7 @@
 """Tests for authentication inference."""
 
 import pytest
-from a2a.types import AgentCard, AgentCapabilities, AgentSkill
+from a2a.types import AgentCapabilities, AgentCard, AgentSkill
 from rest_framework.authentication import BaseAuthentication
 
 from a2a_drf.auth import infer_authentication_from_card

@@ -1,6 +1,6 @@
 """OAuth2 authentication for A2A-DRF."""
 
-from typing import Any, Optional, Tuple
+from typing import Any
 
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.request import Request
@@ -8,7 +8,9 @@ from rest_framework.request import Request
 from a2a_drf.authentication.base import A2AAuthentication
 
 try:
-    from oauth2_provider.contrib.rest_framework import OAuth2Authentication as DOTOAuth2Authentication
+    from oauth2_provider.contrib.rest_framework import (
+        OAuth2Authentication as DOTOAuth2Authentication,
+    )
 except ImportError:
     OAUTH2_AVAILABLE = False
     DOTOAuth2Authentication = None  # type: ignore[assignment]
@@ -27,7 +29,7 @@ class OAuth2A2AAuthentication(A2AAuthentication):
             )
         self.oauth2_auth = DOTOAuth2Authentication()
 
-    def authenticate(self, request: Request) -> Optional[Tuple[Any, Any]]:
+    def authenticate(self, request: Request) -> tuple[Any, Any] | None:
         auth_header = request.headers.get("Authorization", "")
         if not auth_header.startswith("Bearer "):
             return None

@@ -3,10 +3,11 @@
 import asyncio
 
 import pytest
-from a2a.types import Task, TaskStatus, TaskState, Artifact
-from a2a_drf.storage.in_memory import InMemoryTaskStorage, InMemoryEventStorage
+from a2a.types import Artifact, Task, TaskState, TaskStatus
+
 from a2a_drf.queue.in_memory import InMemoryQueue
 from a2a_drf.storage.django import A2ATaskModel
+from a2a_drf.storage.in_memory import InMemoryEventStorage, InMemoryTaskStorage
 
 
 @pytest.fixture

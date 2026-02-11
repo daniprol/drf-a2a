@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
-from typing import Any, Dict, Optional, Set
+from typing import Any
 
 from a2a.types import Message, Task, TaskState, TaskStatus
 
@@ -21,12 +22,12 @@ class AsyncioTaskBackend(TaskBackend):
         self,
         storage: TaskStorage,
         queue: Any = None,
-        executor: Optional[Any] = None,
+        executor: Any | None = None,
     ):
         super().__init__(storage=storage, queue=queue)
         self.executor = executor
-        self._tasks: Dict[str, asyncio.Task[Any]] = {}
-        self._cancel_requests: Set[str] = set()
+        self._tasks: dict[str, asyncio.Task[Any]] = {}
+        self._cancel_requests: set[str] = set()
 
     async def submit_task(self, task: Task, message: Message, executor: AgentExecutor) -> None:
         """Submit task for immediate async execution."""
@@ -93,10 +94,8 @@ class AsyncioTaskBackend(TaskBackend):
         asyncio_task = self._tasks.get(task_id)
         if asyncio_task and not asyncio_task.done():
             asyncio_task.cancel()
-            try:
+            with contextlib.suppress(asyncio.CancelledError):
                 await asyncio_task
-            except asyncio.CancelledError:
-                pass
             return True
 
         task = await self.storage.get_task(task_id)
@@ -109,7 +108,7 @@ class AsyncioTaskBackend(TaskBackend):
         await self._update_task_status(task_id, TaskStatus(state=TaskState.canceled))
         return True
 
-    async def get_task_status(self, task_id: str) -> Optional[TaskStatus]:
+    async def get_task_status(self, task_id: str) -> TaskStatus | None:
         """Get current task status."""
         task = await self.storage.get_task(task_id)
         return task.status if task else None

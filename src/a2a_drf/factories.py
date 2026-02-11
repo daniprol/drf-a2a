@@ -19,26 +19,30 @@ Example:
     }
 """
 
-from typing import Any, Dict, List, Optional, Type, Union
+from typing import Any
 
 
 def create_a2a_viewset(
     agent_card: Any,
     agent_executor: Any,
-    storage: Optional[Union[str, Type[Any]]] = None,
-    queue: Optional[Union[str, Type[Any]]] = None,
-    backend: Optional[Union[str, Type[Any]]] = None,
-    storage_kwargs: Optional[Dict[str, Any]] = None,
-    queue_kwargs: Optional[Dict[str, Any]] = None,
-    backend_kwargs: Optional[Dict[str, Any]] = None,
-    authentication_classes: Optional[List[Type[Any]]] = None,
-    permission_classes: Optional[List[Type[Any]]] = None,
-    throttle_classes: Optional[List[Type[Any]]] = None,
+    storage: str | type[Any] | None = None,
+    queue: str | type[Any] | None = None,
+    backend: str | type[Any] | None = None,
+    notification_store: str | type[Any] | None = None,
+    notification_sender: str | type[Any] | None = None,
+    storage_kwargs: dict[str, Any] | None = None,
+    queue_kwargs: dict[str, Any] | None = None,
+    backend_kwargs: dict[str, Any] | None = None,
+    notification_store_kwargs: dict[str, Any] | None = None,
+    notification_sender_kwargs: dict[str, Any] | None = None,
+    authentication_classes: list[type[Any]] | None = None,
+    permission_classes: list[type[Any]] | None = None,
+    throttle_classes: list[type[Any]] | None = None,
     # Deprecated aliases kept for backward-compatibility.
-    authentication: Optional[Union[str, List[Type[Any]]]] = "infer",
-    permissions: Optional[List[Type[Any]]] = None,
-    throttling: Optional[List[Type[Any]]] = None,
-) -> Type[Any]:
+    authentication: str | list[type[Any]] | None = "infer",
+    permissions: list[type[Any]] | None = None,
+    throttling: list[type[Any]] | None = None,
+) -> type[Any]:
     """Create a configured A2A ViewSet.
 
     This factory creates a fully configured A2A ViewSet with lazy loading
@@ -64,9 +68,10 @@ def create_a2a_viewset(
     Returns:
         Configured A2A ViewSet class.
     """
-    from a2a_drf.viewsets import A2AViewSet
-    from a2a_drf.settings import get_a2a_settings, load_backend_class
     from a2a_drf.auth import infer_authentication_from_card
+    from a2a_drf.notifications.service import PushNotificationService
+    from a2a_drf.settings import get_a2a_settings, load_backend_class
+    from a2a_drf.viewsets import A2AViewSet
 
     # Get settings for defaults
     settings = get_a2a_settings()
@@ -90,10 +95,7 @@ def create_a2a_viewset(
         storage_instance = storage_cls(**storage_kwargs)
     else:
         storage_kwargs = storage_kwargs or {}
-        if isinstance(storage, type):
-            storage_instance = storage(**storage_kwargs)
-        else:
-            storage_instance = storage
+        storage_instance = storage(**storage_kwargs) if isinstance(storage, type) else storage
 
     # Instantiate queue
     if queue is None:
@@ -104,10 +106,7 @@ def create_a2a_viewset(
         queue_instance = queue_cls(**queue_kwargs)
     else:
         queue_kwargs = queue_kwargs or {}
-        if isinstance(queue, type):
-            queue_instance = queue(**queue_kwargs)
-        else:
-            queue_instance = queue
+        queue_instance = queue(**queue_kwargs) if isinstance(queue, type) else queue
 
     # Instantiate backend
     if backend is None:
@@ -139,6 +138,59 @@ def create_a2a_viewset(
         else:
             backend_instance = backend
 
+    # Instantiate notification config store
+    if notification_store is None:
+        notification_store_instance = settings.get_notification_config_store()
+    elif isinstance(notification_store, str):
+        notification_store_kwargs = notification_store_kwargs or {}
+        notification_store_cls = load_backend_class(
+            notification_store,
+            kind="notification_store",
+        )
+        notification_store_instance = notification_store_cls(**notification_store_kwargs)
+    else:
+        notification_store_kwargs = notification_store_kwargs or {}
+        if isinstance(notification_store, type):
+            notification_store_instance = notification_store(**notification_store_kwargs)
+        else:
+            notification_store_instance = notification_store
+
+    # Instantiate notification sender
+    if notification_sender is None:
+        notification_sender_instance = settings.get_notification_sender(notification_store_instance)
+    elif isinstance(notification_sender, str):
+        notification_sender_kwargs = dict(notification_sender_kwargs or {})
+        if "config_store" not in notification_sender_kwargs:
+            notification_sender_kwargs["config_store"] = notification_store_instance
+        notification_sender_cls = load_backend_class(
+            notification_sender,
+            kind="notification_sender",
+        )
+        notification_sender_instance = notification_sender_cls(**notification_sender_kwargs)
+    else:
+        notification_sender_kwargs = dict(notification_sender_kwargs or {})
+        if isinstance(notification_sender, type):
+            if "config_store" not in notification_sender_kwargs:
+                notification_sender_kwargs["config_store"] = notification_store_instance
+            notification_sender_instance = notification_sender(**notification_sender_kwargs)
+        else:
+            notification_sender_instance = notification_sender
+
+    push_enabled = settings.PUSH_NOTIFICATIONS_ENABLED
+    if push_enabled is None:
+        push_enabled = True
+
+    notification_service_instance = PushNotificationService(
+        storage=storage_instance,
+        config_store=notification_store_instance,
+        sender=notification_sender_instance,
+        enabled=push_enabled,
+        allow_insecure_urls=settings.ALLOW_INSECURE_NOTIFICATION_URLS,
+    )
+
+    # Backends can opt into callback delivery by reading this attribute.
+    backend_instance.notification_service = notification_service_instance
+
     # Create ViewSet class
     _agent_card = agent_card
     _agent_executor = agent_executor() if isinstance(agent_executor, type) else agent_executor
@@ -150,6 +202,7 @@ def create_a2a_viewset(
         storage = storage_instance
         queue = queue_instance
         backend = backend_instance
+        notification_service = notification_service_instance
         agent_card = _agent_card
         agent_executor = _agent_executor
         authentication_classes = _auth_classes

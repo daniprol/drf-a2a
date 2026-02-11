@@ -15,14 +15,13 @@ Example:
     ```
 """
 
-from typing import Dict, List, Type
 
 from django.urls import include, path
 
 from a2a_drf.viewsets import A2AViewSet
 
 
-def a2a_patterns(viewset: Type[A2AViewSet], basename: str = None) -> List:
+def a2a_patterns(viewset: type[A2AViewSet], basename: str | None = None) -> list:
     """Generate URL patterns for an A2A ViewSet.
 
     Creates:
@@ -49,7 +48,7 @@ def a2a_patterns(viewset: Type[A2AViewSet], basename: str = None) -> List:
 class _A2ARouter:
     """Simple router-like wrapper exposing `.urls` for `include()`."""
 
-    def __init__(self, mapping: Dict[str, Type[A2AViewSet]]):
+    def __init__(self, mapping: dict[str, type[A2AViewSet]]):
         self.urls = []
         for prefix, viewset in mapping.items():
             prefix = prefix.strip("/")
@@ -57,13 +56,13 @@ class _A2ARouter:
             self.urls.append(path(f"{prefix}/", include(a2a_patterns(viewset, basename=basename))))
 
 
-def create_a2a_router(mapping: Dict[str, Type[A2AViewSet]]) -> _A2ARouter:
+def create_a2a_router(mapping: dict[str, type[A2AViewSet]]) -> _A2ARouter:
     """Create a simple router-compatible wrapper for multiple A2A viewsets."""
     return _A2ARouter(mapping)
 
 
 # Allows `include("a2a_drf.urls")` without configuration errors.
-urlpatterns: List = []
+urlpatterns: list = []
 
 
 __all__ = ["a2a_patterns", "create_a2a_router"]

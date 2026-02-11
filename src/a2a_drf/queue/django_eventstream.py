@@ -4,13 +4,17 @@ This module provides integration with django-eventstream for SSE support.
 It supports both direct event streaming (no replay) and stored events (with replay).
 """
 
-from typing import Any, Dict, AsyncIterator, Optional, Union
 import asyncio
-import json
 import logging
+from collections.abc import AsyncIterator
+from typing import TYPE_CHECKING, Any
 
-from a2a.types import TaskStatusUpdateEvent, TaskArtifactUpdateEvent
+from a2a.types import TaskArtifactUpdateEvent, TaskStatusUpdateEvent
+
 from a2a_drf.queue.base import EventQueue, StoredEventQueue
+
+if TYPE_CHECKING:
+    from a2a_drf.storage.base import EventStorage
 
 try:
     from django_eventstream import send_event
@@ -55,7 +59,7 @@ class DjangoEventStreamQueue(EventQueue):
         ```
     """
 
-    def __init__(self, channel_prefix: str = "a2a", event_storage: Optional["EventStorage"] = None):
+    def __init__(self, channel_prefix: str = "a2a", event_storage: EventStorage | None = None):
         """Initialize Django EventStream queue.
 
         Args:
@@ -74,7 +78,7 @@ class DjangoEventStreamQueue(EventQueue):
         self._has_storage = event_storage is not None
 
         # For testing/internal subscription (not used for actual SSE)
-        self._test_subscribers: Dict[str, asyncio.Queue] = {}
+        self._test_subscribers: dict[str, asyncio.Queue] = {}
 
     def _get_channel_name(self, task_id: str) -> str:
         """Get the channel name for a task."""
@@ -83,7 +87,7 @@ class DjangoEventStreamQueue(EventQueue):
     async def publish(
         self,
         task_id: str,
-        event: Union[TaskStatusUpdateEvent, TaskArtifactUpdateEvent, Dict[str, Any]],
+        event: TaskStatusUpdateEvent | TaskArtifactUpdateEvent | dict[str, Any],
     ) -> None:
         """Publish an event via django-eventstream.
 
@@ -128,8 +132,8 @@ class DjangoEventStreamQueue(EventQueue):
             raise
 
     async def subscribe(
-        self, task_id: str, last_event_id: Optional[str] = None
-    ) -> AsyncIterator[Dict[str, Any]]:
+        self, task_id: str, last_event_id: str | None = None
+    ) -> AsyncIterator[dict[str, Any]]:
         """Subscribe to events for a task.
 
         Note: This method is primarily for testing/internal use.
@@ -233,13 +237,13 @@ class DjangoEventStreamStoredQueue(StoredEventQueue):
 
         super().__init__(event_storage)
         self.channel_prefix = channel_prefix
-        self._test_subscribers: Dict[str, asyncio.Queue] = {}
+        self._test_subscribers: dict[str, asyncio.Queue] = {}
 
     def _get_channel_name(self, task_id: str) -> str:
         """Get the channel name for a task."""
         return f"{self.channel_prefix}-{task_id}"
 
-    async def _publish_to_subscribers(self, task_id: str, event_data: Dict[str, Any]) -> None:
+    async def _publish_to_subscribers(self, task_id: str, event_data: dict[str, Any]) -> None:
         """Publish event via django-eventstream."""
         channel = self._get_channel_name(task_id)
         event_type = event_data.get("type", "update")
@@ -258,7 +262,7 @@ class DjangoEventStreamStoredQueue(StoredEventQueue):
             logger.error(f"Failed to publish via django-eventstream: {e}")
             raise
 
-    async def _subscribe_live(self, task_id: str) -> AsyncIterator[Dict[str, Any]]:
+    async def _subscribe_live(self, task_id: str) -> AsyncIterator[dict[str, Any]]:
         """Subscribe to live events (test mode only)."""
         if task_id not in self._test_subscribers:
             self._test_subscribers[task_id] = asyncio.Queue()

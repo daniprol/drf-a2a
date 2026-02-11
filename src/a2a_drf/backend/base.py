@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
-from typing import TYPE_CHECKING, Any, Optional
+from typing import TYPE_CHECKING, Any
 
 from a2a.types import Message, Task, TaskStatus
 
@@ -32,7 +32,7 @@ class AgentExecutor(ABC):
 class TaskBackend(ABC):
     """Abstract base class for task execution backends."""
 
-    def __init__(self, storage: "TaskStorage", queue: Optional["EventQueue"] = None):
+    def __init__(self, storage: TaskStorage, queue: EventQueue | None = None):
         self.storage = storage
         self.queue = queue
 
@@ -47,7 +47,7 @@ class TaskBackend(ABC):
         raise NotImplementedError
 
     @abstractmethod
-    async def get_task_status(self, task_id: str) -> Optional[TaskStatus]:
+    async def get_task_status(self, task_id: str) -> TaskStatus | None:
         """Get current task status."""
         raise NotImplementedError
 
@@ -70,3 +70,19 @@ class TaskBackend(ABC):
         """Update task status in storage and publish status event."""
         await self.storage.update_task_status(task_id, status)
         await self._publish_status_event(task_id, status)
+        await self._notify_task_update(task_id)
+
+    async def _notify_task_update(self, task_id: str) -> None:
+        """Send task callback notifications if a notification service is configured."""
+        notification_service = getattr(self, "notification_service", None)
+        if notification_service is None:
+            return
+
+        task = await self.storage.get_task(task_id)
+        if task is None:
+            return
+
+        try:
+            await notification_service.send_task_notification(task)
+        except Exception:
+            logger.exception("Failed to send task notifications for %s", task_id)

@@ -133,6 +133,8 @@ packages = ["src/a2a_drf"]
 [tool.ruff]
 target-version = "py310"
 line-length = 100
+
+[tool.ruff.lint]
 select = [
     "E",   # pycodestyle errors
     "F",   # Pyflakes
@@ -147,11 +149,16 @@ select = [
 ]
 ignore = ["E501"]  # Line too long (handled by formatter)
 
-[tool.ruff.pydocstyle]
+[tool.ruff.lint.pydocstyle]
 convention = "google"
 
-[tool.ruff.isort]
+[tool.ruff.lint.isort]
 known-first-party = ["a2a_drf"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/a2a_drf/migrations/*.py" = ["RUF012"]
+"src/a2a_drf/storage/django.py" = ["RUF012"]
+"src/a2a_drf/notifications/store/django.py" = ["RUF012"]
 
 # MyPy configuration
 [tool.mypy]

@@ -3,19 +3,17 @@
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-
 import django
+import pytest
+from a2a.types import AgentCapabilities, AgentCard, AgentSkill
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 
 def pytest_configure():
     """Configure Django settings for tests."""
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "tests.settings")
     django.setup()
-
-
-import pytest
-from a2a.types import AgentCard, AgentCapabilities, AgentSkill
 
 
 @pytest.fixture

@@ -1,6 +1,6 @@
 """Bearer/JWT authentication for A2A-DRF."""
 
-from typing import Any, Optional, Tuple
+from typing import Any
 
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.request import Request
@@ -29,7 +29,7 @@ class BearerAuthentication(A2AAuthentication):
             )
         self.jwt_auth = SimpleJWTAuthentication()
 
-    def authenticate(self, request: Request) -> Optional[Tuple[Any, Any]]:
+    def authenticate(self, request: Request) -> tuple[Any, Any] | None:
         auth_header = request.headers.get("Authorization", "")
         if not auth_header.startswith(f"{self.keyword} "):
             return None
@@ -50,7 +50,7 @@ class BasicTokenAuthentication(A2AAuthentication):
 
     keyword = "Token"
 
-    def authenticate(self, request: Request) -> Optional[Tuple[Any, Any]]:
+    def authenticate(self, request: Request) -> tuple[Any, Any] | None:
         auth_header = request.headers.get("Authorization", "")
         if not auth_header.startswith(f"{self.keyword} "):
             return None
@@ -61,7 +61,7 @@ class BasicTokenAuthentication(A2AAuthentication):
             raise AuthenticationFailed("Invalid token")
         return (user, token)
 
-    def _validate_token(self, token: str) -> Optional[Any]:
+    def _validate_token(self, token: str) -> Any | None:
         """Validate token and return user.
 
         Override this to integrate with custom token storage.

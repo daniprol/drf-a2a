@@ -5,13 +5,16 @@ used in SSE streaming. Queues can optionally support event replay through
 EventStorage backends.
 """
 
-from abc import ABC, abstractmethod
-from typing import Any, Dict, AsyncIterator, Optional, Union
 import asyncio
-import json
-from datetime import datetime
+import contextlib
+from abc import ABC, abstractmethod
+from collections.abc import AsyncIterator
+from typing import TYPE_CHECKING, Any
 
-from a2a.types import TaskStatusUpdateEvent, TaskArtifactUpdateEvent
+from a2a.types import TaskArtifactUpdateEvent, TaskStatusUpdateEvent
+
+if TYPE_CHECKING:
+    from a2a_drf.storage.base import EventStorage
 
 
 class EventQueue(ABC):
@@ -25,7 +28,7 @@ class EventQueue(ABC):
     async def publish(
         self,
         task_id: str,
-        event: Union[TaskStatusUpdateEvent, TaskArtifactUpdateEvent, Dict[str, Any]],
+        event: TaskStatusUpdateEvent | TaskArtifactUpdateEvent | dict[str, Any],
     ) -> None:
         """Publish an event to the queue.
 
@@ -37,8 +40,8 @@ class EventQueue(ABC):
 
     @abstractmethod
     async def subscribe(
-        self, task_id: str, last_event_id: Optional[str] = None
-    ) -> AsyncIterator[Dict[str, Any]]:
+        self, task_id: str, last_event_id: str | None = None
+    ) -> AsyncIterator[dict[str, Any]]:
         """Subscribe to events for a task.
 
         Args:
@@ -78,14 +81,14 @@ class InMemoryEventQueue(EventQueue):
     """
 
     def __init__(self):
-        self._subscriptions: Dict[str, list] = {}
+        self._subscriptions: dict[str, list] = {}
         self._lock = asyncio.Lock()
         self._closed = False
 
     async def publish(
         self,
         task_id: str,
-        event: Union[TaskStatusUpdateEvent, TaskArtifactUpdateEvent, Dict[str, Any]],
+        event: TaskStatusUpdateEvent | TaskArtifactUpdateEvent | dict[str, Any],
     ) -> None:
         """Publish an event to the queue."""
         if self._closed:
@@ -100,15 +103,12 @@ class InMemoryEventQueue(EventQueue):
         async with self._lock:
             if task_id in self._subscriptions:
                 for queue in self._subscriptions[task_id]:
-                    try:
+                    with contextlib.suppress(Exception):
                         await queue.put(event_data)
-                    except Exception:
-                        # Queue might be closed
-                        pass
 
     async def subscribe(
-        self, task_id: str, last_event_id: Optional[str] = None
-    ) -> AsyncIterator[Dict[str, Any]]:
+        self, task_id: str, last_event_id: str | None = None
+    ) -> AsyncIterator[dict[str, Any]]:
         """Subscribe to events for a task."""
         if self._closed:
             raise RuntimeError("Queue is closed")
@@ -136,10 +136,8 @@ class InMemoryEventQueue(EventQueue):
         finally:
             async with self._lock:
                 if task_id in self._subscriptions:
-                    try:
+                    with contextlib.suppress(ValueError):
                         self._subscriptions[task_id].remove(queue)
-                    except ValueError:
-                        pass
 
     @property
     def supports_replay(self) -> bool:
@@ -182,7 +180,7 @@ class StoredEventQueue(EventQueue, ABC):
     async def publish(
         self,
         task_id: str,
-        event: Union[TaskStatusUpdateEvent, TaskArtifactUpdateEvent, Dict[str, Any]],
+        event: TaskStatusUpdateEvent | TaskArtifactUpdateEvent | dict[str, Any],
     ) -> None:
         """Publish an event, optionally storing it."""
         # Convert to dict if needed
@@ -201,7 +199,7 @@ class StoredEventQueue(EventQueue, ABC):
         await self._publish_to_subscribers(task_id, event_data)
 
     @abstractmethod
-    async def _publish_to_subscribers(self, task_id: str, event_data: Dict[str, Any]) -> None:
+    async def _publish_to_subscribers(self, task_id: str, event_data: dict[str, Any]) -> None:
         """Publish event to active subscribers.
 
         Args:
@@ -211,8 +209,8 @@ class StoredEventQueue(EventQueue, ABC):
         raise NotImplementedError
 
     async def subscribe(
-        self, task_id: str, last_event_id: Optional[str] = None
-    ) -> AsyncIterator[Dict[str, Any]]:
+        self, task_id: str, last_event_id: str | None = None
+    ) -> AsyncIterator[dict[str, Any]]:
         """Subscribe to events with optional replay."""
         # Replay stored events if requested
         if last_event_id is not None and self._has_storage:
@@ -226,7 +224,7 @@ class StoredEventQueue(EventQueue, ABC):
             yield event
 
     @abstractmethod
-    async def _subscribe_live(self, task_id: str) -> AsyncIterator[Dict[str, Any]]:
+    async def _subscribe_live(self, task_id: str) -> AsyncIterator[dict[str, Any]]:
         """Subscribe to live events.
 
         Args:

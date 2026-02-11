@@ -11,9 +11,10 @@ To use, add to DRF Spectacular settings:
     }
 """
 
-from typing import Any, Dict, List
+from typing import Any
+
 from drf_spectacular.extensions import OpenApiViewExtension
-from drf_spectacular.utils import extend_schema, OpenApiParameter, OpenApiExample
+from drf_spectacular.utils import OpenApiExample, OpenApiParameter, extend_schema
 
 
 class A2AViewSetExtension(OpenApiViewExtension):
@@ -27,22 +28,22 @@ class A2AViewSetExtension(OpenApiViewExtension):
 
     def view_replacement(self) -> Any:
         """Replace view with documented version."""
-        from rest_framework import viewsets
         from drf_spectacular.utils import extend_schema_view
+        from rest_framework import viewsets
 
         @extend_schema_view(
             rpc=extend_schema(
                 summary="A2A JSON-RPC Endpoint",
                 description="""
                 Main A2A protocol endpoint supporting all JSON-RPC methods:
-                
+
                 - **tasks/send** - Submit a new task
                 - **tasks/sendSubscribe** - Submit and include stream URL
                 - **message/stream** - Submit and stream events over SSE
                 - **tasks/resubscribe** - Resume a task stream from an event id
                 - **tasks/get** - Get task status and results
                 - **tasks/cancel** - Cancel a running task
-                
+
                 All requests follow JSON-RPC 2.0 format. Error responses are returned
                 as JSON-RPC error envelopes with HTTP 200.
                 """,
@@ -114,14 +115,14 @@ class A2AViewSetExtension(OpenApiViewExtension):
                 summary="Task Event Stream (SSE)",
                 description="""
                 Server-sent events endpoint for real-time task updates.
-                
+
                 Returns a stream of events as the task progresses:
                 - **task.status** - Status updates
                 - **task.artifact** - Artifact updates
                 - **task.completed** - Task completion
                 - **task.failed** - Task failure
                 - **task.canceled** - Task cancellation
-                
+
                 Use the `last_id` query parameter to resume from a specific event.
                 """,
                 parameters=[
@@ -149,7 +150,7 @@ class A2AViewSetExtension(OpenApiViewExtension):
                 summary="Agent Card",
                 description="""
                 Returns the agent card containing capabilities, skills, and metadata.
-                
+
                 A2A-DRF exposes this card at `/card/`.
                 """,
                 responses={
@@ -182,7 +183,7 @@ class A2AViewSetExtension(OpenApiViewExtension):
 
 
 # Custom schema preprocessor for A2A operations
-def preprocess_a2a_schema(endpoints: List[Any], **kwargs: Any) -> List[Any]:
+def preprocess_a2a_schema(endpoints: list[Any], **kwargs: Any) -> list[Any]:
     """Preprocess endpoints to add A2A-specific documentation.
 
     Args:
@@ -191,7 +192,7 @@ def preprocess_a2a_schema(endpoints: List[Any], **kwargs: Any) -> List[Any]:
     Returns:
         Modified endpoints list
     """
-    for path, method, callback in endpoints:
+    for path, _method, callback in endpoints:
         # Add operation IDs for better client generation
         if hasattr(callback, "cls") and "A2A" in callback.cls.__name__:
             if "rpc" in path:
