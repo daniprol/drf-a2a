@@ -40,7 +40,7 @@ class RedisEventQueue(StoredEventQueue):
         ```python
         import redis.asyncio as aioredis
         from a2a_drf.queue.redis_streams import RedisEventQueue
-        from a2a_drf.storage.base import InMemoryEventStorage
+        from a2a_drf.storage.in_memory import InMemoryEventStorage
 
         redis_client = aioredis.Redis()
         storage = InMemoryEventStorage()

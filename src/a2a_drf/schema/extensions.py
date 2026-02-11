@@ -37,11 +37,14 @@ class A2AViewSetExtension(OpenApiViewExtension):
                 Main A2A protocol endpoint supporting all JSON-RPC methods:
                 
                 - **tasks/send** - Submit a new task
+                - **tasks/sendSubscribe** - Submit and include stream URL
+                - **message/stream** - Submit and stream events over SSE
+                - **tasks/resubscribe** - Resume a task stream from an event id
                 - **tasks/get** - Get task status and results
                 - **tasks/cancel** - Cancel a running task
-                - **tasks/pushNotification/*** - Manage push notifications
                 
-                All requests follow JSON-RPC 2.0 format.
+                All requests follow JSON-RPC 2.0 format. Error responses are returned
+                as JSON-RPC error envelopes with HTTP 200.
                 """,
                 request={
                     "application/json": {
@@ -59,7 +62,7 @@ class A2AViewSetExtension(OpenApiViewExtension):
                 },
                 responses={
                     200: {
-                        "description": "JSON-RPC success response",
+                        "description": "JSON-RPC success or error response",
                         "content": {
                             "application/json": {
                                 "schema": {
@@ -73,8 +76,10 @@ class A2AViewSetExtension(OpenApiViewExtension):
                             }
                         },
                     },
-                    400: {"description": "Invalid request"},
-                    404: {"description": "Method or task not found"},
+                    400: {"description": "Parse/validation error"},
+                    404: {"description": "Unknown method or missing task"},
+                    409: {"description": "Task conflict (e.g. not cancelable)"},
+                    500: {"description": "Server error"},
                 },
                 examples=[
                     OpenApiExample(
@@ -145,8 +150,7 @@ class A2AViewSetExtension(OpenApiViewExtension):
                 description="""
                 Returns the agent card containing capabilities, skills, and metadata.
                 
-                This endpoint follows the A2A protocol discovery specification at:
-                `/.well-known/agent.json`
+                A2A-DRF exposes this card at `/card/`.
                 """,
                 responses={
                     200: {

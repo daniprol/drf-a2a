@@ -38,6 +38,10 @@ class A2AAnonymousThrottle(AnonRateThrottle):
     scope = "a2a_anon"
 
 
+class A2ARateThrottle(A2ATaskSendThrottle):
+    """Backward-compatible default throttle alias."""
+
+
 # Throttle map for different actions
 THROTTLE_MAP = {
     "send": A2ATaskSendThrottle,

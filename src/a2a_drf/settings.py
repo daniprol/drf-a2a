@@ -1,29 +1,49 @@
-"""A2A-DRF settings.
-
-Provides settings class and utilities for configuring A2A-DRF.
-Allows both programmatic and Django settings.py configuration.
-
-Example:
-    # In settings.py
-    A2A_DRF = {
-        'STORAGE_BACKEND': 'a2a_drf.storage.django:DjangoTaskStorage',
-        'QUEUE_BACKEND': 'a2a_drf.queue.redis_streams:RedisEventQueue',
-        'TASK_BACKEND': 'a2a_drf.backend.celery:CeleryTaskBackend',
-        'STORAGE_KWARGS': {},
-        'QUEUE_KWARGS': {'redis_url': 'redis://localhost:6379/0'},
-        'TASK_KWARGS': {'celery_app': 'myapp.celery'},
-        'EVENT_RETENTION_HOURS': 24,
-    }
-
-    # Or use defaults with minimal config
-    A2A_DRF = {
-        'STORAGE_BACKEND': 'django',
-    }
-"""
+"""A2A-DRF settings and backend loader utilities."""
 
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional, Type
 from importlib import import_module
+from typing import Any, Dict, Literal, Optional, Type
+
+BackendKind = Literal["storage", "queue", "task"]
+
+STORAGE_BACKEND_SHORTCUTS: Dict[str, str] = {
+    "django": "a2a_drf.storage.django:DjangoTaskStorage",
+    "memory": "a2a_drf.storage.in_memory:InMemoryTaskStorage",
+}
+
+QUEUE_BACKEND_SHORTCUTS: Dict[str, str] = {
+    "memory": "a2a_drf.queue.in_memory:InMemoryQueue",
+    "memory_queue": "a2a_drf.queue.in_memory:InMemoryQueue",
+    "redis": "a2a_drf.queue.redis_streams:RedisEventQueue",
+    "eventstream": "a2a_drf.queue.django_eventstream:DjangoEventStreamQueue",
+}
+
+TASK_BACKEND_SHORTCUTS: Dict[str, str] = {
+    "asyncio": "a2a_drf.backend.asyncio:AsyncioTaskBackend",
+    "celery": "a2a_drf.backend.celery:CeleryTaskBackend",
+    "temporal": "a2a_drf.backend.temporal:TemporalTaskBackend",
+}
+
+ALL_BACKEND_SHORTCUTS: Dict[str, str] = {
+    **TASK_BACKEND_SHORTCUTS,
+    **QUEUE_BACKEND_SHORTCUTS,
+    **STORAGE_BACKEND_SHORTCUTS,
+}
+
+
+def resolve_backend_spec(backend_spec: str, kind: Optional[BackendKind] = None) -> str:
+    """Resolve a shortcut backend spec to a full `module:Class` path."""
+    if ":" in backend_spec:
+        return backend_spec
+
+    if kind == "storage":
+        return STORAGE_BACKEND_SHORTCUTS.get(backend_spec, backend_spec)
+    if kind == "queue":
+        return QUEUE_BACKEND_SHORTCUTS.get(backend_spec, backend_spec)
+    if kind == "task":
+        return TASK_BACKEND_SHORTCUTS.get(backend_spec, backend_spec)
+
+    return ALL_BACKEND_SHORTCUTS.get(backend_spec, backend_spec)
 
 
 @dataclass
@@ -35,7 +55,7 @@ class A2ADrfSettings:
 
     # Backend class paths or shortcut strings
     STORAGE_BACKEND: str = "a2a_drf.storage.in_memory:InMemoryTaskStorage"
-    QUEUE_BACKEND: str = "a2a_drf.queue.in_memory:InMemoryEventQueue"
+    QUEUE_BACKEND: str = "a2a_drf.queue.in_memory:InMemoryQueue"
     TASK_BACKEND: str = "a2a_drf.backend.asyncio:AsyncioTaskBackend"
 
     # Keyword arguments for backend instantiation
@@ -52,18 +72,34 @@ class A2ADrfSettings:
 
     def get_storage_backend(self) -> Any:
         """Instantiate and return the configured storage backend."""
-        return self._instantiate_backend(self.STORAGE_BACKEND, self.STORAGE_KWARGS)
+        backend_spec = resolve_backend_spec(self.STORAGE_BACKEND, kind="storage")
+        return self._instantiate_backend(backend_spec, self.STORAGE_KWARGS)
 
     def get_queue_backend(self) -> Any:
         """Instantiate and return the configured queue backend."""
-        return self._instantiate_backend(self.QUEUE_BACKEND, self.QUEUE_KWARGS)
+        backend_spec = resolve_backend_spec(self.QUEUE_BACKEND, kind="queue")
+        return self._instantiate_backend(backend_spec, self.QUEUE_KWARGS)
 
-    def get_task_backend(self, storage: Any) -> Any:
-        """Instantiate and return the configured task backend."""
+    def get_task_backend(self, storage: Any, queue: Any = None) -> Any:
+        """Instantiate and return the configured task backend.
+
+        Passes `storage` by default and `queue` if the backend supports it.
+        """
         kwargs = dict(self.TASK_KWARGS)
         if "storage" not in kwargs:
             kwargs["storage"] = storage
-        return self._instantiate_backend(self.TASK_BACKEND, kwargs)
+        if queue is not None and "queue" not in kwargs:
+            kwargs["queue"] = queue
+
+        backend_spec = resolve_backend_spec(self.TASK_BACKEND, kind="task")
+        try:
+            return self._instantiate_backend(backend_spec, kwargs)
+        except ImportError as e:
+            # Backward-compat: not all custom task backends accept `queue`.
+            if "unexpected keyword argument 'queue'" in str(e):
+                kwargs.pop("queue", None)
+                return self._instantiate_backend(backend_spec, kwargs)
+            raise
 
     def _instantiate_backend(self, backend_spec: str, kwargs: Dict[str, Any]) -> Any:
         """Instantiate a backend from its module path.
@@ -76,21 +112,6 @@ class A2ADrfSettings:
         Returns:
             Instantiated backend instance.
         """
-        # Handle shortcut strings
-        shortcuts = {
-            "django": "a2a_drf.storage.django:DjangoTaskStorage",
-            "memory": "a2a_drf.storage.in_memory:InMemoryTaskStorage",
-            "redis": "a2a_drf.queue.redis_streams:RedisEventQueue",
-            "eventstream": "a2a_drf.queue.django_eventstream:DjangoEventStreamQueue",
-            "asyncio": "a2a_drf.backend.asyncio:AsyncioTaskBackend",
-            "celery": "a2a_drf.backend.celery:CeleryTaskBackend",
-            "temporal": "a2a_drf.backend.temporal:TemporalTaskBackend",
-            "memory_queue": "a2a_drf.queue.in_memory:InMemoryQueue",
-        }
-
-        if backend_spec in shortcuts:
-            backend_spec = shortcuts[backend_spec]
-
         # Parse module path
         if ":" not in backend_spec:
             raise ValueError(
@@ -138,11 +159,13 @@ def get_a2a_settings() -> A2ADrfSettings:
 
 
 # Convenience function for lazy loading in factories
-def load_backend_class(backend_spec: str) -> Type:
+def load_backend_class(backend_spec: str, kind: Optional[BackendKind] = None) -> Type:
     """Load a backend class from its module path.
 
     Args:
         backend_spec: Module path ('a2a_drf.storage.django:DjangoTaskStorage')
+            or a configured shortcut (e.g. `memory`, `redis`, `asyncio`).
+        kind: Optional backend kind to disambiguate shortcut resolution.
 
     Returns:
         The backend class.
@@ -150,6 +173,8 @@ def load_backend_class(backend_spec: str) -> Type:
     Raises:
         ImportError: If the module or class cannot be loaded.
     """
+    backend_spec = resolve_backend_spec(backend_spec, kind=kind)
+
     if ":" not in backend_spec:
         raise ValueError(f"Invalid backend spec '{backend_spec}'. Use format 'module:ClassName'.")
 
@@ -171,4 +196,5 @@ __all__ = [
     "A2ADrfSettings",
     "get_a2a_settings",
     "load_backend_class",
+    "resolve_backend_spec",
 ]

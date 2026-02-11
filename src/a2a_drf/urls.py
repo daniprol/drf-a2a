@@ -15,8 +15,9 @@ Example:
     ```
 """
 
-from typing import List, Type
-from django.urls import path
+from typing import Dict, List, Type
+
+from django.urls import include, path
 
 from a2a_drf.viewsets import A2AViewSet
 
@@ -45,4 +46,24 @@ def a2a_patterns(viewset: Type[A2AViewSet], basename: str = None) -> List:
     ]
 
 
-__all__ = ["a2a_patterns"]
+class _A2ARouter:
+    """Simple router-like wrapper exposing `.urls` for `include()`."""
+
+    def __init__(self, mapping: Dict[str, Type[A2AViewSet]]):
+        self.urls = []
+        for prefix, viewset in mapping.items():
+            prefix = prefix.strip("/")
+            basename = prefix.replace("/", "-")
+            self.urls.append(path(f"{prefix}/", include(a2a_patterns(viewset, basename=basename))))
+
+
+def create_a2a_router(mapping: Dict[str, Type[A2AViewSet]]) -> _A2ARouter:
+    """Create a simple router-compatible wrapper for multiple A2A viewsets."""
+    return _A2ARouter(mapping)
+
+
+# Allows `include("a2a_drf.urls")` without configuration errors.
+urlpatterns: List = []
+
+
+__all__ = ["a2a_patterns", "create_a2a_router"]

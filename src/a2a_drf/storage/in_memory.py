@@ -35,9 +35,7 @@ class InMemoryTaskStorage(TaskStorage):
         """Update task status."""
         async with self._lock:
             if task_id not in self._tasks:
-                from a2a_drf.exceptions import TaskNotFoundError
-
-                raise TaskNotFoundError(f"Task {task_id} not found")
+                raise LookupError(f"Task {task_id} not found")
 
             task = self._tasks[task_id]
             task.status = status
@@ -46,9 +44,7 @@ class InMemoryTaskStorage(TaskStorage):
         """Add artifact to task."""
         async with self._lock:
             if task_id not in self._tasks:
-                from a2a_drf.exceptions import TaskNotFoundError
-
-                raise TaskNotFoundError(f"Task {task_id} not found")
+                raise LookupError(f"Task {task_id} not found")
 
             task = self._tasks[task_id]
             artifacts = list(task.artifacts) if task.artifacts else []
@@ -130,9 +126,10 @@ class InMemoryEventStorage(EventStorage):
         """Get all events after a specific event ID."""
         async with self._lock:
             events = self._events.get(task_id, [])
+            after_event_num = self._parse_event_number(after_event_id)
 
             for event in events:
-                if event.get("_event_id", "0") > after_event_id:
+                if self._parse_event_number(event.get("_event_id", "0")) > after_event_num:
                     yield event
 
     async def delete_events_for_task(self, task_id: str) -> int:
@@ -150,11 +147,11 @@ class InMemoryEventStorage(EventStorage):
         # This is a simplified implementation
         async with self._lock:
             total_deleted = 0
-            cutoff = datetime.utcnow()
 
             for task_id in list(self._events.keys()):
-                # For testing, we just delete all events
-                deleted = await self.delete_events_for_task(task_id)
+                # For testing, we just delete all events.
+                deleted = len(self._events[task_id])
+                del self._events[task_id]
                 total_deleted += deleted
 
             return total_deleted
@@ -163,6 +160,13 @@ class InMemoryEventStorage(EventStorage):
         """Clear all events (useful for testing)."""
         self._events.clear()
         self._event_ids.clear()
+
+    @staticmethod
+    def _parse_event_number(value: Any) -> int:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return 0
 
 
 # Convenience alias for common usage

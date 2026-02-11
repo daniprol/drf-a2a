@@ -13,7 +13,7 @@ A2A-DRF combines the **simplicity of FastA2A** with the **completeness of the of
 
 ### Features
 
-- **Full A2A Protocol Support**: All A2A methods (tasks/send, tasks/get, tasks/cancel, streaming, push notifications)
+- **A2A Task APIs**: `tasks/send`, `tasks/sendSubscribe`, `tasks/get`, `tasks/cancel`, and SSE streaming
 - **DRF-Native**: Proper ViewSets, Serializers, and Routers
 - **Multiple Backends**: Choose your storage (Django ORM, Celery, TemporalIO), queue (In-Memory, Redis, django-eventstream), and execution backend (Asyncio, Celery, Temporal)
 - **Production-Ready**: Rate limiting, authentication (JWT, API Key, OAuth2), OpenAPI/Swagger docs
@@ -236,8 +236,6 @@ All agents support these methods:
 - `tasks/sendSubscribe` - Submit and stream results (via SSE endpoint)
 - `tasks/get` - Get task status and results
 - `tasks/cancel` - Cancel a running task
-- `tasks/resubscribe` - Reconnect to task stream
-- `tasks/pushNotification/*` - Manage push notifications
 
 ### Endpoints
 
@@ -246,7 +244,6 @@ Each agent provides:
 - `POST /<agent>/rpc/` - JSON-RPC endpoint
 - `GET /<agent>/<task_id>/stream/` - SSE streaming
 - `GET /<agent>/card/` - Agent card
-- `GET /.well-known/<agent>/agent.json` - Discovery endpoint
 
 ## Documentation
 

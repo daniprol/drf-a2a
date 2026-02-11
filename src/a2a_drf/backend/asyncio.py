@@ -1,156 +1,115 @@
-"""Asyncio-based synchronous/async task execution backend.
+"""Asyncio task execution backend."""
 
-This is the default, simplest backend for A2A task execution.
-Tasks are executed in-process using asyncio.
-"""
+from __future__ import annotations
 
-from typing import Any, Dict, Optional
 import asyncio
 import logging
+from typing import Any, Dict, Optional, Set
 
-from a2a.types import Task, TaskStatus, TaskState, Message
-from a2a_drf.backend.base import TaskBackend, AgentExecutor
+from a2a.types import Message, Task, TaskState, TaskStatus
+
+from a2a_drf.backend.base import AgentExecutor, TaskBackend
 from a2a_drf.storage.base import TaskStorage
 
 logger = logging.getLogger(__name__)
 
 
 class AsyncioTaskBackend(TaskBackend):
-    """In-process async task execution backend.
-
-    Best for: Development, simple deployments, testing, single-server deployments
-
-    This backend executes tasks directly in the current asyncio event loop.
-    Tasks run synchronously within the async context but don't block other requests.
-
-    Example:
-        ```python
-        from a2a_drf.backend.asyncio import AsyncioTaskBackend
-        from a2a_drf.storage.in_memory import InMemoryTaskStorage
-
-        storage = InMemoryTaskStorage()
-        backend = AsyncioTaskBackend(storage=storage)
-        ```
-
-    For synchronous executors, wrap with `asyncio.to_thread()`:
-        ```python
-        class SyncExecutor(AgentExecutor):
-            async def execute(self, message: Message) -> Message:
-                # This runs in a thread pool
-                result = do_sync_work()
-                return Message(...)
-        ```
-    """
+    """In-process async task execution backend."""
 
     def __init__(
         self,
         storage: TaskStorage,
+        queue: Any = None,
         executor: Optional[Any] = None,
     ):
-        """Initialize asyncio backend.
-
-        Args:
-            storage: TaskStorage for persisting task state.
-            executor: Optional concurrent.futures Executor for blocking calls.
-        """
-        super().__init__(storage)
+        super().__init__(storage=storage, queue=queue)
         self.executor = executor
+        self._tasks: Dict[str, asyncio.Task[Any]] = {}
+        self._cancel_requests: Set[str] = set()
 
     async def submit_task(self, task: Task, message: Message, executor: AgentExecutor) -> None:
-        """Submit task for immediate async execution.
-
-        Args:
-            task: Task to execute.
-            message: Message triggering the task.
-            executor: AgentExecutor to handle execution.
-        """
+        """Submit task for immediate async execution."""
         task_id = task.id
-        logger.info(f"Submitting task {task_id} for async execution")
+        logger.info("Submitting task %s for async execution", task_id)
 
-        # Create asyncio task for execution
-        asyncio.create_task(self._execute_with_storage(task, message, executor))
+        # Some direct backend users submit without persisting first.
+        existing = await self.storage.get_task(task_id)
+        if existing is None:
+            await self.storage.save_task(task)
 
-    async def _execute_with_storage(
-        self, task: Task, message: Message, executor: AgentExecutor
-    ) -> None:
-        """Execute task with automatic storage updates.
+        async def run_task() -> None:
+            try:
+                await self._update_task_status(task_id, TaskStatus(state=TaskState.working))
 
-        Args:
-            task: Task to execute.
-            message: Message triggering the task.
-            executor: AgentExecutor to handle execution.
-        """
-        task_id = task.id
+                # Check if cancellation was requested before task actually started.
+                if task_id in self._cancel_requests:
+                    await self._update_task_status(task_id, TaskStatus(state=TaskState.canceled))
+                    return
 
-        try:
-            # Update status to working
-            await self.storage.update_task_status(task_id, TaskStatus(state=TaskState.WORKING))
+                result = await executor.execute(message)
 
-            # Check if task was canceled before starting
-            current_task = await self.storage.get_task(task_id)
-            if current_task and current_task.status.state == TaskState.CANCELED:
-                logger.info(f"Task {task_id} was canceled before execution")
-                return
+                if task_id in self._cancel_requests:
+                    await self._update_task_status(task_id, TaskStatus(state=TaskState.canceled))
+                    return
 
-            # Execute the task
-            result = await executor.execute(message)
+                await self._update_task_status(
+                    task_id,
+                    TaskStatus(
+                        state=TaskState.completed,
+                        message=result if isinstance(result, Message) else None,
+                    ),
+                )
+                logger.info("Task %s completed successfully", task_id)
 
-            # Update status to completed
-            await self.storage.update_task_status(
-                task_id,
-                TaskStatus(
-                    state=TaskState.COMPLETED,
-                    message=result if isinstance(result, Message) else None,
-                ),
-            )
+            except asyncio.CancelledError:
+                logger.info("Task %s cancelled", task_id)
+                await self._update_task_status(task_id, TaskStatus(state=TaskState.canceled))
+                raise
+            except Exception as e:
+                logger.exception("Task %s failed", task_id)
+                await self._update_task_status(
+                    task_id,
+                    TaskStatus(
+                        state=TaskState.failed,
+                        message=Message(
+                            message_id=f"{task_id}:error",
+                            role="agent",
+                            parts=[{"type": "text", "text": str(e)}],
+                        ),
+                    ),
+                )
+            finally:
+                self._tasks.pop(task_id, None)
+                self._cancel_requests.discard(task_id)
 
-            logger.info(f"Task {task_id} completed successfully")
-
-        except asyncio.CancelledError:
-            logger.info(f"Task {task_id} was canceled")
-            await self.storage.update_task_status(task_id, TaskStatus(state=TaskState.CANCELED))
-
-        except Exception as e:
-            logger.exception(f"Task {task_id} failed: {e}")
-            await self.storage.update_task_status(
-                task_id,
-                TaskStatus(
-                    state=TaskState.FAILED,
-                    message=Message(role="agent", parts=[{"type": "text", "text": str(e)}]),
-                ),
-            )
+        asyncio_task = asyncio.create_task(run_task())
+        self._tasks[task_id] = asyncio_task
 
     async def cancel_task(self, task_id: str) -> bool:
-        """Cancel a running task.
+        """Cancel a running task."""
+        self._cancel_requests.add(task_id)
 
-        Args:
-            task_id: ID of task to cancel.
+        asyncio_task = self._tasks.get(task_id)
+        if asyncio_task and not asyncio_task.done():
+            asyncio_task.cancel()
+            try:
+                await asyncio_task
+            except asyncio.CancelledError:
+                pass
+            return True
 
-        Returns:
-            True if task was canceled, False otherwise.
-        """
         task = await self.storage.get_task(task_id)
-
         if not task:
             return False
 
-        # Can only cancel submitted or working tasks
-        if task.status.state not in [TaskState.SUBMITTED, TaskState.WORKING]:
+        if task.status.state not in {TaskState.submitted, TaskState.working}:
             return False
 
-        await self.storage.update_task_status(task_id, TaskStatus(state=TaskState.CANCELED))
-
-        logger.info(f"Task {task_id} canceled")
+        await self._update_task_status(task_id, TaskStatus(state=TaskState.canceled))
         return True
 
     async def get_task_status(self, task_id: str) -> Optional[TaskStatus]:
-        """Get current task status.
-
-        Args:
-            task_id: ID of task to check.
-
-        Returns:
-            TaskStatus or None if task not found.
-        """
+        """Get current task status."""
         task = await self.storage.get_task(task_id)
         return task.status if task else None

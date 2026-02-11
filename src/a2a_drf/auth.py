@@ -44,7 +44,11 @@ def infer_authentication_from_card(
     # Default to no authentication (public agent)
     auth_classes: List[Type[BaseAuthentication]] = []
 
-    security_schemes = getattr(agent_card, "securitySchemes", None) or {}
+    security_schemes = (
+        getattr(agent_card, "security_schemes", None)
+        or getattr(agent_card, "securitySchemes", None)
+        or {}
+    )
     security = getattr(agent_card, "security", None) or []
 
     if not security_schemes or not security:
@@ -55,7 +59,7 @@ def infer_authentication_from_card(
         if not isinstance(requirement, dict):
             continue
 
-        for scheme_name, scopes in requirement.items():
+        for scheme_name, _scopes in requirement.items():
             scheme = security_schemes.get(scheme_name)
 
             if scheme is None:
@@ -86,13 +90,11 @@ def infer_authentication_from_card(
                         pass
 
             elif scheme_type == "oauth2":
-                # OAuth2 - requires specific implementation
-                # For now, recommend using JWTAuthentication
                 try:
-                    from rest_framework_simplejwt.authentication import JWTAuthentication
+                    from a2a_drf.authentication import OAuth2Authentication
 
-                    if JWTAuthentication not in auth_classes:
-                        auth_classes.append(JWTAuthentication)
+                    if OAuth2Authentication not in auth_classes:
+                        auth_classes.append(OAuth2Authentication)
                 except ImportError:
                     pass
 
@@ -124,17 +126,13 @@ def configure_agent_card_security(
     Returns:
         Updated Agent Card with security declarations.
     """
-    from a2a.types import (
-        HTTPAuthSecurityScheme,
-        OAuth2SecurityScheme,
-        APIKeySecurityScheme,
-    )
+    from a2a.types import APIKeySecurityScheme, HTTPAuthSecurityScheme
 
     security_schemes: Dict[str, Any] = {}
     security: List[Dict[str, List[str]]] = []
 
     for auth_class in authentication_classes:
-        auth = auth_class()
+        auth = auth_class() if isinstance(auth_class, type) else auth_class
 
         # Detect authentication type and add to security schemes
         if hasattr(auth, "scheme") and auth.scheme == "bearer":
@@ -149,16 +147,16 @@ def configure_agent_card_security(
             security_schemes["basic"] = scheme
             security.append({"basic": []})
 
-        elif hasattr(auth, "keyword") and auth.keyword == "api_key":
+        elif hasattr(auth, "header") or getattr(auth, "keyword", "").lower() in {"api-key", "api_key"}:
             scheme = APIKeySecurityScheme(
-                type="apiKey", name=auth.header_name or "X-API-Key", in_="header"
+                type="apiKey", name=getattr(auth, "header", "X-API-Key"), in_="header"
             )
             security_schemes["api_key"] = scheme
             security.append({"api_key": []})
 
     # Create updated agent card
     card_data = agent_card.model_dump() if hasattr(agent_card, "model_dump") else dict(agent_card)
-    card_data["securitySchemes"] = security_schemes
+    card_data["security_schemes"] = security_schemes
     card_data["security"] = security
 
     return AgentCard.model_validate(card_data)

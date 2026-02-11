@@ -31,6 +31,10 @@ def create_a2a_viewset(
     storage_kwargs: Optional[Dict[str, Any]] = None,
     queue_kwargs: Optional[Dict[str, Any]] = None,
     backend_kwargs: Optional[Dict[str, Any]] = None,
+    authentication_classes: Optional[List[Type[Any]]] = None,
+    permission_classes: Optional[List[Type[Any]]] = None,
+    throttle_classes: Optional[List[Type[Any]]] = None,
+    # Deprecated aliases kept for backward-compatibility.
     authentication: Optional[Union[str, List[Type[Any]]]] = "infer",
     permissions: Optional[List[Type[Any]]] = None,
     throttling: Optional[List[Type[Any]]] = None,
@@ -50,9 +54,12 @@ def create_a2a_viewset(
         storage_kwargs: Keyword arguments for storage instantiation.
         queue_kwargs: Keyword arguments for queue instantiation.
         backend_kwargs: Keyword arguments for backend instantiation.
-        authentication: "infer", list of auth classes, or None.
-        permissions: DRF permission classes.
-        throttling: DRF throttle classes.
+        authentication_classes: DRF authentication classes.
+        permission_classes: DRF permission classes.
+        throttle_classes: DRF throttle classes.
+        authentication: Deprecated alias; "infer", list of auth classes, or None.
+        permissions: Deprecated alias for `permission_classes`.
+        throttling: Deprecated alias for `throttle_classes`.
 
     Returns:
         Configured A2A ViewSet class.
@@ -65,10 +72,12 @@ def create_a2a_viewset(
     settings = get_a2a_settings()
 
     # Determine authentication classes
-    if authentication == "infer":
-        auth_classes = infer_authentication_from_card(agent_card)
+    if authentication_classes is not None:
+        auth_classes = authentication_classes
     elif isinstance(authentication, list):
         auth_classes = authentication
+    elif authentication == "infer":
+        auth_classes = infer_authentication_from_card(agent_card)
     else:
         auth_classes = []
 
@@ -77,7 +86,7 @@ def create_a2a_viewset(
         storage_instance = settings.get_storage_backend()
     elif isinstance(storage, str):
         storage_kwargs = storage_kwargs or {}
-        storage_cls = load_backend_class(storage)
+        storage_cls = load_backend_class(storage, kind="storage")
         storage_instance = storage_cls(**storage_kwargs)
     else:
         storage_kwargs = storage_kwargs or {}
@@ -91,7 +100,7 @@ def create_a2a_viewset(
         queue_instance = settings.get_queue_backend()
     elif isinstance(queue, str):
         queue_kwargs = queue_kwargs or {}
-        queue_cls = load_backend_class(queue)
+        queue_cls = load_backend_class(queue, kind="queue")
         queue_instance = queue_cls(**queue_kwargs)
     else:
         queue_kwargs = queue_kwargs or {}
@@ -102,28 +111,40 @@ def create_a2a_viewset(
 
     # Instantiate backend
     if backend is None:
-        backend_instance = settings.get_task_backend(storage_instance)
+        backend_instance = settings.get_task_backend(storage_instance, queue_instance)
     elif isinstance(backend, str):
         backend_kwargs = dict(backend_kwargs or {})
         if "storage" not in backend_kwargs:
             backend_kwargs["storage"] = storage_instance
-        backend_cls = load_backend_class(backend)
-        backend_instance = backend_cls(**backend_kwargs)
+        if "queue" not in backend_kwargs:
+            backend_kwargs["queue"] = queue_instance
+        backend_cls = load_backend_class(backend, kind="task")
+        try:
+            backend_instance = backend_cls(**backend_kwargs)
+        except TypeError:
+            backend_kwargs.pop("queue", None)
+            backend_instance = backend_cls(**backend_kwargs)
     else:
         backend_kwargs = dict(backend_kwargs or {})
         if isinstance(backend, type):
             if "storage" not in backend_kwargs:
                 backend_kwargs["storage"] = storage_instance
-            backend_instance = backend(**backend_kwargs)
+            if "queue" not in backend_kwargs:
+                backend_kwargs["queue"] = queue_instance
+            try:
+                backend_instance = backend(**backend_kwargs)
+            except TypeError:
+                backend_kwargs.pop("queue", None)
+                backend_instance = backend(**backend_kwargs)
         else:
             backend_instance = backend
 
     # Create ViewSet class
     _agent_card = agent_card
-    _agent_executor = agent_executor
+    _agent_executor = agent_executor() if isinstance(agent_executor, type) else agent_executor
     _auth_classes = auth_classes
-    _permissions = permissions or []
-    _throttling = throttling or []
+    _permissions = permission_classes if permission_classes is not None else (permissions or [])
+    _throttling = throttle_classes if throttle_classes is not None else (throttling or [])
 
     class ConfiguredA2AViewSet(A2AViewSet):
         storage = storage_instance

@@ -12,7 +12,7 @@ from a2a_drf.authentication.api_key import (
     APIKeyAuthentication,
     SimpleAPIKeyAuthentication,
 )
-from a2a_drf.authentication.oauth2 import OAuth2Authentication
+from a2a_drf.authentication.oauth2 import OAuth2A2AAuthentication, OAuth2Authentication
 
 __all__ = [
     "BaseA2AAuthentication",
@@ -21,5 +21,6 @@ __all__ = [
     "JWTAuthentication",
     "APIKeyAuthentication",
     "SimpleAPIKeyAuthentication",
+    "OAuth2A2AAuthentication",
     "OAuth2Authentication",
 ]

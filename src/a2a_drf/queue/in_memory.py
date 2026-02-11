@@ -28,10 +28,15 @@ class InMemoryQueue(EventQueue):
         event: Any,
     ) -> None:
         """Publish event to in-memory channel."""
+        if self._closed:
+            raise RuntimeError("Queue is closed")
+
         self._event_counter += 1
+        event_id = str(self._event_counter)
         event_with_id = {
             **event,
-            "_id": str(self._event_counter),
+            "_event_id": event_id,
+            "_id": event_id,  # Backward compatibility for older consumers.
             "_timestamp": asyncio.get_event_loop().time(),
         }
 
@@ -50,17 +55,21 @@ class InMemoryQueue(EventQueue):
         self, task_id: str, last_event_id: Optional[str] = None
     ) -> AsyncIterator[Dict[str, Any]]:  # type: ignore[override]
         """Subscribe to events on in-memory channel."""
-        if last_event_id is not None:
-            raise ValueError(
-                "InMemoryQueue does not support event replay. "
-                "Use a queue with storage backend for replay capability."
-            )
+        if self._closed:
+            raise RuntimeError("Queue is closed")
 
         queue = asyncio.Queue(maxsize=100)
         self._subscribers[task_id].append(queue)
 
         try:
-            while True:
+            # Replay from in-memory buffer when requested.
+            if last_event_id is not None:
+                last_event_num = self._parse_event_number(last_event_id)
+                for event in self._channels.get(task_id, []):
+                    if self._parse_event_number(event.get("_event_id", "0")) > last_event_num:
+                        yield event
+
+            while not self._closed:
                 try:
                     event = await asyncio.wait_for(queue.get(), timeout=1.0)
                     yield event
@@ -78,8 +87,8 @@ class InMemoryQueue(EventQueue):
 
     @property
     def supports_replay(self) -> bool:
-        """In-memory queue does not support replay."""
-        return False
+        """In-memory queue supports replay from the in-process event buffer."""
+        return True
 
     async def close(self) -> None:
         """Close the queue and cleanup resources."""
@@ -92,3 +101,10 @@ class InMemoryQueue(EventQueue):
         self._channels.clear()
         self._subscribers.clear()
         self._event_counter = 0
+
+    @staticmethod
+    def _parse_event_number(value: Any) -> int:
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return 0

@@ -1,131 +1,126 @@
-"""Type definitions and re-exports from a2a-sdk.
+"""Type re-exports from `a2a-sdk`.
 
-This module re-exports all A2A types from the official a2a-sdk package,
-providing a single import location for all A2A-related types.
-
-All types are pydantic v2 models with automatic camelCase/snake_case conversion.
+This module intentionally provides compatibility aliases for older naming
+conventions used by previous a2a-drf examples and documentation.
 """
 
-# Re-export all A2A types from a2a-sdk
 from a2a.types import (
-    # Agent types
-    AgentCard,
-    AgentSkill,
-    AgentCapabilities,
-    AgentAuthentication,
-    AgentProvider,
-    AgentExtension,
-    # Task types
-    Task,
-    TaskStatus,
-    TaskState,
-    # Message types
-    Message,
-    Part,
-    TextPart,
-    FilePart,
-    DataPart,
-    FileContent,
-    # Artifact types
-    Artifact,
-    # Push notification types
-    PushNotificationConfig,
-    PushNotificationToken,
-    TaskPushNotificationConfig,
-    # JSON-RPC request types
-    A2ARequest,
-    SendTaskRequest,
-    GetTaskRequest,
-    CancelTaskRequest,
-    SetTaskPushNotificationRequest,
-    GetTaskPushNotificationRequest,
-    DeleteTaskPushNotificationRequest,
-    TaskResubscriptionRequest,
-    # JSON-RPC response types
-    JSONRPCResponse,
-    SendTaskResponse,
-    GetTaskResponse,
-    CancelTaskResponse,
-    SetTaskPushNotificationResponse,
-    GetTaskPushNotificationResponse,
-    DeleteTaskPushNotificationResponse,
-    JSONRPCErrorResponse,
-    # Event types
-    TaskStatusUpdateEvent,
-    TaskArtifactUpdateEvent,
-    # Internal types
-    InternalError,
-    InvalidRequestError,
-    MethodNotFoundError,
-    InvalidParamsError,
-    A2AError,
-    TaskNotFoundError,
-    TaskNotCancelableError,
-    PushNotificationNotSupportedError,
-    UnsupportedOperationError,
-    ContentType,
-    # Base model
     A2ABaseModel,
+    A2AError,
+    A2ARequest,
+    AgentCapabilities,
+    AgentCard,
+    AgentExtension,
+    AgentProvider,
+    Artifact,
+    CancelTaskRequest,
+    CancelTaskResponse,
+    DataPart,
+    DeleteTaskPushNotificationConfigRequest,
+    DeleteTaskPushNotificationConfigResponse,
+    FilePart,
+    GetTaskPushNotificationConfigRequest,
+    GetTaskPushNotificationConfigResponse,
+    GetTaskRequest,
+    GetTaskResponse,
+    InternalError,
+    InvalidParamsError,
+    InvalidRequestError,
+    JSONRPCErrorResponse,
+    JSONRPCResponse,
+    Message,
+    MethodNotFoundError,
+    Part,
+    PushNotificationAuthenticationInfo,
+    PushNotificationConfig,
+    PushNotificationNotSupportedError,
+    SendMessageRequest,
+    SendMessageResponse,
+    SetTaskPushNotificationConfigRequest,
+    SetTaskPushNotificationConfigResponse,
+    Task,
+    TaskArtifactUpdateEvent,
+    TaskNotCancelableError,
+    TaskNotFoundError,
+    TaskPushNotificationConfig,
+    TaskResubscriptionRequest,
+    TaskState,
+    TaskStatus,
+    TaskStatusUpdateEvent,
+    TextPart,
+    UnsupportedOperationError,
 )
+from a2a.types import AgentSkill
 
-# Define what should be imported with `from a2a_drf.types import *`
+# Backward-compatible aliases for older a2a-sdk naming.
+AgentAuthentication = None
+SendTaskRequest = SendMessageRequest
+SendTaskResponse = SendMessageResponse
+SetTaskPushNotificationRequest = SetTaskPushNotificationConfigRequest
+GetTaskPushNotificationRequest = GetTaskPushNotificationConfigRequest
+DeleteTaskPushNotificationRequest = DeleteTaskPushNotificationConfigRequest
+SetTaskPushNotificationResponse = SetTaskPushNotificationConfigResponse
+GetTaskPushNotificationResponse = GetTaskPushNotificationConfigResponse
+DeleteTaskPushNotificationResponse = DeleteTaskPushNotificationConfigResponse
+PushNotificationToken = PushNotificationAuthenticationInfo
+ContentType = str
+FileContent = dict
+
 __all__ = [
-    # Agent types
-    "AgentCard",
-    "AgentSkill",
-    "AgentCapabilities",
-    "AgentAuthentication",
-    "AgentProvider",
-    "AgentExtension",
-    # Task types
-    "Task",
-    "TaskStatus",
-    "TaskState",
-    # Message types
-    "Message",
-    "Part",
-    "TextPart",
-    "FilePart",
-    "DataPart",
-    "FileContent",
-    # Artifact types
-    "Artifact",
-    # Push notification types
-    "PushNotificationConfig",
-    "PushNotificationToken",
-    "TaskPushNotificationConfig",
-    # JSON-RPC request types
-    "A2ARequest",
-    "SendTaskRequest",
-    "GetTaskRequest",
-    "CancelTaskRequest",
-    "SetTaskPushNotificationRequest",
-    "GetTaskPushNotificationRequest",
-    "DeleteTaskPushNotificationRequest",
-    "TaskResubscriptionRequest",
-    # JSON-RPC response types
-    "JSONRPCResponse",
-    "SendTaskResponse",
-    "GetTaskResponse",
-    "CancelTaskResponse",
-    "SetTaskPushNotificationResponse",
-    "GetTaskPushNotificationResponse",
-    "DeleteTaskPushNotificationResponse",
-    "JSONRPCErrorResponse",
-    # Event types
-    "TaskStatusUpdateEvent",
-    "TaskArtifactUpdateEvent",
-    # Error types
-    "InternalError",
-    "InvalidRequestError",
-    "MethodNotFoundError",
-    "InvalidParamsError",
-    "A2AError",
-    "TaskNotFoundError",
-    "TaskNotCancelableError",
-    "PushNotificationNotSupportedError",
-    "UnsupportedOperationError",
-    # Other types
-    "ContentType",
     "A2ABaseModel",
+    "A2AError",
+    "A2ARequest",
+    "AgentAuthentication",
+    "AgentCapabilities",
+    "AgentCard",
+    "AgentExtension",
+    "AgentProvider",
+    "AgentSkill",
+    "Artifact",
+    "CancelTaskRequest",
+    "CancelTaskResponse",
+    "ContentType",
+    "DataPart",
+    "DeleteTaskPushNotificationConfigRequest",
+    "DeleteTaskPushNotificationConfigResponse",
+    "DeleteTaskPushNotificationRequest",
+    "DeleteTaskPushNotificationResponse",
+    "FileContent",
+    "FilePart",
+    "GetTaskPushNotificationConfigRequest",
+    "GetTaskPushNotificationConfigResponse",
+    "GetTaskPushNotificationRequest",
+    "GetTaskPushNotificationResponse",
+    "GetTaskRequest",
+    "GetTaskResponse",
+    "InternalError",
+    "InvalidParamsError",
+    "InvalidRequestError",
+    "JSONRPCErrorResponse",
+    "JSONRPCResponse",
+    "Message",
+    "MethodNotFoundError",
+    "Part",
+    "PushNotificationConfig",
+    "PushNotificationNotSupportedError",
+    "PushNotificationToken",
+    "SendMessageRequest",
+    "SendMessageResponse",
+    "SendTaskRequest",
+    "SendTaskResponse",
+    "SetTaskPushNotificationConfigRequest",
+    "SetTaskPushNotificationConfigResponse",
+    "SetTaskPushNotificationRequest",
+    "SetTaskPushNotificationResponse",
+    "Task",
+    "TaskArtifactUpdateEvent",
+    "TaskNotCancelableError",
+    "TaskNotFoundError",
+    "TaskPushNotificationConfig",
+    "TaskResubscriptionRequest",
+    "TaskState",
+    "TaskStatus",
+    "TaskStatusUpdateEvent",
+    "TextPart",
+    "UnsupportedOperationError",
 ]

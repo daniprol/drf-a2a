@@ -3,7 +3,6 @@
 from typing import Any, Dict, List, Optional
 from datetime import datetime
 from asgiref.sync import sync_to_async
-import json
 
 try:
     from django.db import models
@@ -75,19 +74,15 @@ class A2ATaskModel(models.Model):
         """Convert model instance to a2a-sdk Task model."""
         task_data = {
             "id": self.task_id,
+            "contextId": self.context_id or self.task_id,
             "status": {
                 "state": self.status_state,
                 "message": self.status_message,
             },
             "artifacts": self.artifacts or [],
             "metadata": self.metadata or {},
-            "sessionId": self.session_id,
             "history": self.history or [],
         }
-
-        # Only include optional fields if they exist
-        if self.status_progress is not None:
-            task_data["status"]["progress"] = self.status_progress
 
         return Task.model_validate(task_data)
 
@@ -101,10 +96,8 @@ class A2ATaskModel(models.Model):
             context_id=task.context_id,
             status_state=task.status.state.value,
             status_message=task_data.get("status", {}).get("message"),
-            status_progress=task_data.get("status", {}).get("progress"),
             artifacts=task_data.get("artifacts", []),
             metadata=task_data.get("metadata", {}),
-            session_id=task_data.get("sessionId"),
             history=task_data.get("history", []),
         )
 
@@ -183,10 +176,8 @@ class DjangoTaskStorage(TaskStorage):
             "context_id": task.context_id,
             "status_state": task.status.state.value,
             "status_message": task_data.get("status", {}).get("message"),
-            "status_progress": task_data.get("status", {}).get("progress"),
             "artifacts": task_data.get("artifacts", []),
             "metadata": task_data.get("metadata", {}),
-            "session_id": task_data.get("sessionId"),
             "history": task_data.get("history", []),
         }
 
@@ -209,28 +200,20 @@ class DjangoTaskStorage(TaskStorage):
         updated = self.model_class.objects.filter(task_id=task_id).update(
             status_state=status.state.value,
             status_message=status_data.get("message"),
-            status_progress=status_data.get("progress"),
         )
 
         if not updated:
-            from a2a_drf.exceptions import TaskNotFoundError
-
-            raise TaskNotFoundError(f"Task {task_id} not found")
+            raise LookupError(f"Task {task_id} not found")
 
     @sync_to_async
     def add_artifact(self, task_id: str, artifact: Artifact) -> None:
         """Add artifact to task."""
-        from django.db.models import F
-        from django.db.models.functions import Concat
-
         artifact_data = artifact.model_dump(by_alias=True)
 
         # Use atomic update to append artifact
         obj = self.model_class.objects.filter(task_id=task_id).first()
         if not obj:
-            from a2a_drf.exceptions import TaskNotFoundError
-
-            raise TaskNotFoundError(f"Task {task_id} not found")
+            raise LookupError(f"Task {task_id} not found")
 
         artifacts = obj.artifacts or []
         artifacts.append(artifact_data)

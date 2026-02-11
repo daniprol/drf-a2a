@@ -40,7 +40,7 @@ __version__ = "0.1.0"
 # Core
 from a2a_drf.viewsets import A2AViewSet
 from a2a_drf.factories import create_a2a_viewset
-from a2a_drf.urls import a2a_patterns
+from a2a_drf.urls import a2a_patterns, create_a2a_router
 from a2a_drf.settings import get_a2a_settings, A2ADrfSettings, load_backend_class
 
 # Types (re-exported from a2a-sdk)
@@ -68,6 +68,7 @@ __all__ = [
     "A2AViewSet",
     "create_a2a_viewset",
     "a2a_patterns",
+    "create_a2a_router",
     # Settings
     "get_a2a_settings",
     "A2ADrfSettings",

@@ -34,11 +34,16 @@ def parse_json_rpc_request(data: bytes) -> Dict[str, Any]:
 
     if "method" not in parsed:
         raise ValueError("Request must include 'method' field")
+    if not isinstance(parsed.get("method"), str):
+        raise ValueError("Request field 'method' must be a string")
+
+    if "id" in parsed and parsed["id"] is not None and not isinstance(parsed["id"], (str, int)):
+        raise ValueError("Request field 'id' must be a string, integer, or null")
 
     return parsed
 
 
-def build_json_rpc_response(result: Any, request_id: Optional[str] = None) -> Dict[str, Any]:
+def build_json_rpc_response(result: Any, request_id: Any = None) -> Dict[str, Any]:
     """Build JSON-RPC 2.0 success response.
 
     Args:
@@ -55,9 +60,7 @@ def build_json_rpc_response(result: Any, request_id: Optional[str] = None) -> Di
     }
 
 
-def build_json_rpc_error(
-    code: int, message: str, request_id: Optional[str] = None, data: Any = None
-) -> Dict[str, Any]:
+def build_json_rpc_error(code: int, message: str, request_id: Any = None, data: Any = None) -> Dict[str, Any]:
     """Build JSON-RPC 2.0 error response.
 
     Args:

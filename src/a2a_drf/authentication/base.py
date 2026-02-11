@@ -49,3 +49,8 @@ class MultiAuthentication(BaseAuthentication):
             auth_instance = auth() if isinstance(auth, type) else auth
             return auth_instance.authenticate_header(request)
         return 'Bearer realm="api"'
+
+
+# Backward-compatible aliases used by documentation and previous releases.
+BaseA2AAuthentication = A2AAuthentication
+MultiA2AAuthentication = MultiAuthentication

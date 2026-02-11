@@ -1,8 +1,12 @@
 """Tests for in-memory storage backends."""
 
+import asyncio
+
 import pytest
 from a2a.types import Task, TaskStatus, TaskState, Artifact
 from a2a_drf.storage.in_memory import InMemoryTaskStorage, InMemoryEventStorage
+from a2a_drf.queue.in_memory import InMemoryQueue
+from a2a_drf.storage.django import A2ATaskModel
 
 
 @pytest.fixture
@@ -200,3 +204,55 @@ class TestInMemoryEventStorage:
 
         events = await event_storage.get_events_for_task("task-001")
         assert len(events) == 0
+
+    async def test_cleanup_old_events_does_not_deadlock(self, event_storage):
+        """Test cleanup can run under lock without deadlocking."""
+        for i in range(3):
+            await event_storage.save_event("task-001", {"type": f"event-{i}"})
+
+        deleted = await asyncio.wait_for(event_storage.cleanup_old_events(), timeout=1.0)
+        assert deleted == 3
+
+    async def test_get_events_since_uses_numeric_ordering(self, event_storage):
+        """Test event ordering compares numeric ids, not lexicographic strings."""
+        for i in range(10):
+            await event_storage.save_event("task-001", {"type": f"event-{i}"})
+
+        events = []
+        async for event in event_storage.get_events_since("task-001", "9"):
+            events.append(event)
+
+        assert len(events) == 1
+        assert events[0]["_event_id"] == "10"
+
+
+@pytest.mark.asyncio
+async def test_in_memory_queue_replay_uses_event_id():
+    queue = InMemoryQueue()
+    await queue.publish("task-1", {"type": "task.submitted"})
+    await queue.publish("task-1", {"type": "task.working"})
+
+    events = []
+    async for event in queue.subscribe("task-1", last_event_id="1"):
+        events.append(event)
+        break
+
+    assert len(events) == 1
+    assert events[0]["type"] == "task.working"
+    assert events[0]["_event_id"] == "2"
+
+
+@pytest.mark.django_db
+def test_django_task_model_to_task_has_context_id_fallback():
+    model = A2ATaskModel.objects.create(
+        task_id="task-no-context",
+        context_id=None,
+        status_state="submitted",
+        status_message=None,
+        history=[],
+        metadata={},
+        artifacts=[],
+    )
+
+    task = model.to_task()
+    assert task.context_id == "task-no-context"
