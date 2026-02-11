@@ -5,8 +5,6 @@ from a2a_drf.storage.base import (
     EventStorage,
     InMemoryTaskStorage,
     InMemoryEventStorage,
-    FileBasedTaskStorage,
-    FileBasedEventStorage,
 )
 
 # Django storage is conditionally exported
@@ -14,7 +12,6 @@ try:
     from a2a_drf.storage.django import (
         DjangoTaskStorage,
         DjangoEventStorage,
-        DjangoStorage,  # Backward compat
         A2ATaskModel,
         A2AEventModel,
     )
@@ -24,7 +21,6 @@ except ImportError:
     DJANGO_AVAILABLE = False
     DjangoTaskStorage = None
     DjangoEventStorage = None
-    DjangoStorage = None
     A2ATaskModel = None
     A2AEventModel = None
 
@@ -35,9 +31,6 @@ __all__ = [
     # In-memory backends
     "InMemoryTaskStorage",
     "InMemoryEventStorage",
-    # File-based backends
-    "FileBasedTaskStorage",
-    "FileBasedEventStorage",
 ]
 
 if DJANGO_AVAILABLE:
@@ -46,7 +39,6 @@ if DJANGO_AVAILABLE:
             # Django backends
             "DjangoTaskStorage",
             "DjangoEventStorage",
-            "DjangoStorage",
             # Django models
             "A2ATaskModel",
             "A2AEventModel",

@@ -1,18 +1,17 @@
 """Main A2A ViewSet for Django REST Framework.
 
-Uses a2a-sdk pydantic types for automatic validation and OpenAPI schema generation.
+Uses a2a-sdk pydantic types for automatic validation.
 """
 
 import json
 import asyncio
-from typing import Any, Dict, Optional, Type
+from typing import Any, Dict, Optional
 
 from django.http import StreamingHttpResponse
 from rest_framework import viewsets, status
 from rest_framework.decorators import action
 from rest_framework.request import Request
 from rest_framework.response import Response
-from drf_spectacular.utils import extend_schema
 from pydantic import ValidationError
 
 from a2a.types import (
@@ -28,28 +27,17 @@ from a2a.types import (
     GetTaskResponse,
     CancelTaskResponse,
     TaskStatusUpdateEvent,
-    TaskArtifactUpdateEvent,
-    JSONRPCResponse,
 )
 
-from a2a_drf.exceptions import A2ADRFError, get_http_status
-from a2a_drf.storage.base import TaskStorage
-from a2a_drf.queue.base import EventQueue
-from a2a_drf.backend.base import TaskBackend, AgentExecutor
+from a2a_drf.jsonrpc import (
+    build_json_rpc_response,
+    build_json_rpc_error,
+    ERROR_TASK_NOT_FOUND,
+)
 
 
 class A2AViewSet(viewsets.ViewSet):
-    """Production-ready A2A protocol implementation.
-
-    Supports all A2A methods:
-    - tasks/send (sync)
-    - tasks/sendSubscribe (streaming via SSE)
-    - tasks/get (query)
-    - tasks/cancel
-    - tasks/pushNotification/*
-    - Agent card endpoint
-
-    Uses a2a-sdk pydantic types for automatic validation and OpenAPI generation.
+    """Production-ready A2A protocol ViewSet.
 
     Attributes:
         agent_card: AgentCard instance defining agent capabilities.
@@ -59,59 +47,31 @@ class A2AViewSet(viewsets.ViewSet):
         agent_executor: AgentExecutor instance that processes messages.
     """
 
-    # Dependencies (injected via factory or subclass)
     agent_card: Optional[AgentCard] = None
-    storage: Optional[TaskStorage] = None
-    queue: Optional[EventQueue] = None
-    backend: Optional[TaskBackend] = None
-    agent_executor: Optional[AgentExecutor] = None
+    storage: Optional[Any] = None
+    queue: Optional[Any] = None
+    backend: Optional[Any] = None
+    agent_executor: Optional[Any] = None
 
-    # DRF configuration
-    authentication_classes: list = []
-    permission_classes: list = []
-    throttle_classes: list = []
+    authentication_classes = []
+    permission_classes = []
+    throttle_classes = []
 
-    def _get_dependency(self, name: str) -> Any:
-        """Get a dependency, raising an error if not configured."""
-        value = getattr(self, name, None)
-        if value is None:
-            raise RuntimeError(
-                f"{name} is not configured. "
-                f"Use create_a2a_viewset() factory or set it on the class."
-            )
-        return value
-
-    @extend_schema(
-        summary="A2A JSON-RPC Endpoint",
-        description="""
-        Main A2A protocol endpoint supporting all JSON-RPC methods:
-        - tasks/send - Submit a new task
-        - tasks/get - Get task status and results
-        - tasks/cancel - Cancel a running task
-        - tasks/pushNotification/* - Manage push notifications
-        
-        All requests follow JSON-RPC 2.0 format with automatic validation.
-        """,
-        request=SendTaskRequest,
-        responses={
-            200: SendTaskResponse,
-            400: {"description": "Invalid request"},
-            404: {"description": "Method or task not found"},
-        },
-    )
     @action(detail=False, methods=["post"], url_path="rpc")
     async def rpc(self, request: Request) -> Response:
         """Handle JSON-RPC requests."""
-        # Parse and validate the JSON-RPC request
         try:
-            request_data = request.data
-            method = request_data.get("method")
-            params = request_data.get("params", {})
-            request_id = request_data.get("id")
-        except Exception as e:
-            return self._jsonrpc_error(A2ADRFError.PARSE_ERROR, f"Invalid JSON: {str(e)}", None)
+            data = json.loads(request.body.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as e:
+            return Response(
+                build_json_rpc_error(-32700, f"Invalid JSON: {e}"),
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
-        # Route to appropriate handler
+        method = data.get("method")
+        params = data.get("params", {})
+        request_id = data.get("id")
+
         handlers = {
             "tasks/send": self._handle_tasks_send,
             "tasks/get": self._handle_tasks_get,
@@ -120,145 +80,107 @@ class A2AViewSet(viewsets.ViewSet):
 
         handler = handlers.get(method)
         if not handler:
-            return self._jsonrpc_error(
-                A2ADRFError.METHOD_NOT_FOUND, f"Method not found: {method}", request_id
+            return Response(
+                build_json_rpc_error(-32601, f"Method not found: {method}", request_id),
+                status=status.HTTP_404_NOT_FOUND,
             )
 
         try:
             return await handler(params, request_id)
-        except A2ADRFError as e:
-            return self._jsonrpc_error(e.json_rpc_code, str(e), request_id)
         except Exception as e:
-            return self._jsonrpc_error(A2ADRFError.INTERNAL_ERROR, str(e), request_id)
+            return Response(
+                build_json_rpc_error(-32603, str(e), request_id),
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
 
-    async def _handle_tasks_send(self, params: dict, request_id: str) -> Response:
-        """Handle tasks/send method using a2a-sdk types."""
+    async def _handle_tasks_send(self, params: Dict, request_id: Optional[str]) -> Response:
+        """Handle tasks/send method."""
         try:
-            # Validate with pydantic
-            request = SendTaskRequest.model_validate(
-                {"jsonrpc": "2.0", "method": "tasks/send", "params": params, "id": request_id}
-            )
+            request = SendTaskRequest.model_validate(params)
         except ValidationError as e:
-            return self._jsonrpc_error(
-                A2ADRFError.INVALID_PARAMS, f"Invalid params: {e.errors()}", request_id
+            return Response(
+                build_json_rpc_error(-32602, f"Invalid params: {e}", request_id),
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
-        storage = self._get_dependency("storage")
-        backend = self._get_dependency("backend")
-        executor = self._get_dependency("agent_executor")
-
-        # Create task from request
-        task_params = request.params
         task = Task(
-            id=task_params.id,
+            id=request.id,
             status=TaskStatus(state=TaskState.SUBMITTED),
-            session_id=task_params.sessionId,
-            metadata=task_params.metadata or {},
+            session_id=request.sessionId,
+            metadata=request.metadata or {},
         )
 
-        # Save task
-        await storage.save_task(task)
+        await self.storage.save_task(task)
+        await self.backend.submit_task(task, request.message, self.agent_executor)
 
-        # Submit for execution
-        await backend.submit_task(task, task_params.message, executor)
+        return Response(
+            build_json_rpc_response(task.model_dump(by_alias=True), request_id),
+            status=status.HTTP_200_OK,
+        )
 
-        # Return response
-        response = SendTaskResponse(jsonrpc="2.0", result=task, id=request_id)
-
-        return Response(response.model_dump(by_alias=True), status=status.HTTP_200_OK)
-
-    async def _handle_tasks_get(self, params: dict, request_id: str) -> Response:
-        """Handle tasks/get method using a2a-sdk types."""
+    async def _handle_tasks_get(self, params: Dict, request_id: Optional[str]) -> Response:
+        """Handle tasks/get method."""
         try:
-            request = GetTaskRequest.model_validate(
-                {"jsonrpc": "2.0", "method": "tasks/get", "params": params, "id": request_id}
-            )
+            request = GetTaskRequest.model_validate(params)
         except ValidationError as e:
-            return self._jsonrpc_error(
-                A2ADRFError.INVALID_PARAMS, f"Invalid params: {e.errors()}", request_id
+            return Response(
+                build_json_rpc_error(-32602, f"Invalid params: {e}", request_id),
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
-        storage = self._get_dependency("storage")
-        task_id = request.params.id
-
-        task = await storage.get_task(task_id)
+        task = await self.storage.get_task(request.id)
 
         if not task:
-            return self._jsonrpc_error(
-                A2ADRFError.TASK_NOT_FOUND, f"Task {task_id} not found", request_id
+            return Response(
+                build_json_rpc_error(
+                    ERROR_TASK_NOT_FOUND, f"Task {request.id} not found", request_id
+                ),
+                status=status.HTTP_404_NOT_FOUND,
             )
 
-        response = GetTaskResponse(jsonrpc="2.0", result=task, id=request_id)
+        return Response(
+            build_json_rpc_response(task.model_dump(by_alias=True), request_id),
+            status=status.HTTP_200_OK,
+        )
 
-        return Response(response.model_dump(by_alias=True), status=status.HTTP_200_OK)
-
-    async def _handle_tasks_cancel(self, params: dict, request_id: str) -> Response:
+    async def _handle_tasks_cancel(self, params: Dict, request_id: Optional[str]) -> Response:
         """Handle tasks/cancel method."""
         try:
-            request = CancelTaskRequest.model_validate(
-                {"jsonrpc": "2.0", "method": "tasks/cancel", "params": params, "id": request_id}
-            )
+            request = CancelTaskRequest.model_validate(params)
         except ValidationError as e:
-            return self._jsonrpc_error(
-                A2ADRFError.INVALID_PARAMS, f"Invalid params: {e.errors()}", request_id
+            return Response(
+                build_json_rpc_error(-32602, f"Invalid params: {e}", request_id),
+                status=status.HTTP_400_BAD_REQUEST,
             )
 
-        storage = self._get_dependency("storage")
-        backend = self._get_dependency("backend")
-        task_id = request.params.id
-
-        # Check if task exists
-        task = await storage.get_task(task_id)
+        task = await self.storage.get_task(request.id)
         if not task:
-            return self._jsonrpc_error(
-                A2ADRFError.TASK_NOT_FOUND, f"Task {task_id} not found", request_id
+            return Response(
+                build_json_rpc_error(
+                    ERROR_TASK_NOT_FOUND, f"Task {request.id} not found", request_id
+                ),
+                status=status.HTTP_404_NOT_FOUND,
             )
 
-        # Cancel the task
-        success = await backend.cancel_task(task_id)
+        await self.backend.cancel_task(request.id)
+        await self.storage.update_task_status(request.id, TaskStatus(state=TaskState.CANCELED))
 
-        if success:
-            # Update task status
-            await storage.update_task_status(task_id, TaskStatus(state=TaskState.CANCELED))
+        task = await self.storage.get_task(request.id)
 
-        # Get updated task
-        task = await storage.get_task(task_id)
+        return Response(
+            build_json_rpc_response(task.model_dump(by_alias=True), request_id),
+            status=status.HTTP_200_OK,
+        )
 
-        response = CancelTaskResponse(jsonrpc="2.0", result=task, id=request_id)
-
-        return Response(response.model_dump(by_alias=True), status=status.HTTP_200_OK)
-
-    @extend_schema(
-        summary="SSE Event Stream",
-        description="""
-        Server-sent events stream for real-time task updates.
-        
-        Streams events as the task progresses:
-        - task.status - Status updates
-        - task.artifact - Artifact updates
-        - task.completed - Task completion
-        - task.failed - Task failure
-        - task.canceled - Task cancellation
-        
-        Use the Last-Event-ID header or last_id query parameter
-        to resume from a specific event (if queue supports replay).
-        """,
-        responses={200: {"content": {"text/event-stream": {"schema": {"type": "string"}}}}},
-    )
     @action(detail=True, methods=["get"], url_path="stream")
     async def stream(self, request: Request, pk: str = None) -> StreamingHttpResponse:
         """SSE streaming endpoint."""
         task_id = pk
         last_event_id = request.headers.get("Last-Event-ID") or request.query_params.get("last_id")
 
-        storage = self._get_dependency("storage")
-        queue = self._get_dependency("queue")
-
         async def event_generator():
-            """Generate SSE events."""
             try:
-                # Check if task exists
-                task = await storage.get_task(task_id)
+                task = await self.storage.get_task(task_id)
                 if not task:
                     yield self._format_sse_event(
                         {
@@ -269,22 +191,19 @@ class A2AViewSet(viewsets.ViewSet):
                     )
                     return
 
-                # Subscribe to events
                 event_count = 0
-                async for event in queue.subscribe(task_id, last_event_id):
+                async for event in self.queue.subscribe(task_id, last_event_id):
                     event_count += 1
                     yield self._format_sse_event(event)
 
-                    # Check for terminal events
-                    event_type = event.get("type", "")
                     if any(
-                        term in event_type for term in ["completed", "canceled", "failed", "error"]
+                        term in event.get("type", "")
+                        for term in ["completed", "canceled", "failed", "error"]
                     ):
                         break
 
                 if event_count == 0:
-                    # No events - send current status
-                    task = await storage.get_task(task_id)
+                    task = await self.storage.get_task(task_id)
                     yield self._format_sse_event(
                         {
                             "type": f"task.{task.status.state.value}",
@@ -293,7 +212,6 @@ class A2AViewSet(viewsets.ViewSet):
                     )
 
             except asyncio.CancelledError:
-                # Client disconnected
                 raise
             except Exception as e:
                 yield self._format_sse_event(
@@ -305,10 +223,6 @@ class A2AViewSet(viewsets.ViewSet):
         response["X-Accel-Buffering"] = "no"
         return response
 
-    @extend_schema(
-        summary="Agent Card",
-        description="Returns the agent card containing capabilities and metadata.",
-    )
     @action(detail=False, methods=["get"], url_path="card")
     def agent_card_view(self, request: Request) -> Response:
         """Return agent card."""
@@ -316,35 +230,16 @@ class A2AViewSet(viewsets.ViewSet):
             return Response(
                 {"error": "Agent card not configured"}, status=status.HTTP_404_NOT_FOUND
             )
-
         return Response(self.agent_card.model_dump(by_alias=True))
 
-    def _jsonrpc_response(self, result: Any, request_id: str) -> Response:
-        """Build JSON-RPC success response."""
-        return Response({"jsonrpc": "2.0", "result": result, "id": request_id})
-
-    def _jsonrpc_error(self, code: int, message: str, request_id: Optional[str]) -> Response:
-        """Build JSON-RPC error response."""
-        error = {"code": code, "message": message}
-
-        http_status = get_http_status(code)
-
-        return Response({"jsonrpc": "2.0", "error": error, "id": request_id}, status=http_status)
-
-    def _format_sse_event(self, data: dict, event_id: Optional[str] = None) -> str:
+    def _format_sse_event(self, data: Dict, event_id: Optional[str] = None) -> str:
         """Format data as SSE event."""
         lines = []
-
         if event_id:
             lines.append(f"id: {event_id}")
-
-        event_type = data.get("type", "message")
-        lines.append(f"event: {event_type}")
-
-        # Format data as JSON
+        lines.append(f"event: {data.get('type', 'message')}")
         json_data = json.dumps(data, default=str)
         for line in json_data.split("\n"):
             lines.append(f"data: {line}")
-
-        lines.append("")  # Empty line to end event
+        lines.append("")
         return "\n".join(lines) + "\n"

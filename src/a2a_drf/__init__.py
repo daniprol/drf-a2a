@@ -1,15 +1,11 @@
-"""A2A-DRF: Production-ready A2A protocol implementation for Django REST Framework.
+"""A2A-DRF: Production-ready A2A protocol for Django REST Framework.
 
-A2A-DRF combines the simplicity of FastA2A with the completeness of the official
-A2A Python SDK, providing a clean, DRF-native implementation for building A2A agents.
-
-All types are from a2a-sdk (pydantic v2 models), providing automatic validation,
-camelCase/snake_case conversion, and OpenAPI schema generation.
+A simple, DRF-native implementation using a2a-sdk pydantic types.
 
 Example:
     ```python
     from a2a.types import AgentCard, AgentSkill, AgentCapabilities
-    from a2a_drf.factories import create_a2a_viewset
+    from a2a_drf import create_a2a_viewset, a2a_patterns
 
     agent_card = AgentCard(
         name="Travel Assistant",
@@ -25,10 +21,8 @@ Example:
         agent_executor=TravelExecutor(),
     )
 
-    # Wire up URLs
+    # URLs
     from django.urls import path, include
-    from a2a_drf.urls import a2a_patterns
-
     urlpatterns = [
         path('agents/travel/', include(a2a_patterns(TravelViewSet))),
     ]
@@ -36,16 +30,11 @@ Example:
 """
 
 __version__ = "0.1.0"
-__author__ = "A2A-DRF Team"
-__email__ = "team@a2a-drf.dev"
 
-# Core exports
+# Core
 from a2a_drf.viewsets import A2AViewSet
-from a2a_drf.factories import (
-    create_a2a_viewset,
-    create_a2a_router,
-    A2AViewSetFactory,
-)
+from a2a_drf.factories import create_a2a_viewset
+from a2a_drf.urls import a2a_patterns
 
 # Types (re-exported from a2a-sdk)
 from a2a_drf.types import (
@@ -56,36 +45,22 @@ from a2a_drf.types import (
     TaskStatus,
     TaskState,
     Message,
-    TextPart,
-    FilePart,
-    DataPart,
     Artifact,
-    SendTaskRequest,
-    GetTaskRequest,
-    CancelTaskRequest,
-    SendTaskResponse,
-    GetTaskResponse,
-    TaskStatusUpdateEvent,
-    TaskArtifactUpdateEvent,
 )
 
 # Exceptions
 from a2a_drf.exceptions import (
     A2ADRFError,
-    A2AError,
     TaskNotFoundError,
-    TaskNotCancelableError,
 )
 
 __all__ = [
-    # Version
     "__version__",
-    # Core classes
+    # Core
     "A2AViewSet",
     "create_a2a_viewset",
-    "create_a2a_router",
-    "A2AViewSetFactory",
-    # Types from a2a-sdk
+    "a2a_patterns",
+    # Types
     "AgentCard",
     "AgentSkill",
     "AgentCapabilities",
@@ -93,20 +68,8 @@ __all__ = [
     "TaskStatus",
     "TaskState",
     "Message",
-    "TextPart",
-    "FilePart",
-    "DataPart",
     "Artifact",
-    "SendTaskRequest",
-    "GetTaskRequest",
-    "CancelTaskRequest",
-    "SendTaskResponse",
-    "GetTaskResponse",
-    "TaskStatusUpdateEvent",
-    "TaskArtifactUpdateEvent",
     # Exceptions
     "A2ADRFError",
-    "A2AError",
     "TaskNotFoundError",
-    "TaskNotCancelableError",
 ]
