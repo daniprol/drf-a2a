@@ -61,8 +61,19 @@ def create_a2a_router(mapping: dict[str, type[A2AViewSet]]) -> _A2ARouter:
     return _A2ARouter(mapping)
 
 
+def create_registry_router():
+    """Create a simple router-like object for registry endpoints."""
+    from a2a_drf.registry.urls import registry_patterns
+
+    class _RegistryRouter:
+        def __init__(self):
+            self.urls = [path("registry/", include(registry_patterns()))]
+
+    return _RegistryRouter()
+
+
 # Allows `include("a2a_drf.urls")` without configuration errors.
 urlpatterns: list = []
 
 
-__all__ = ["a2a_patterns", "create_a2a_router"]
+__all__ = ["a2a_patterns", "create_a2a_router", "create_registry_router"]

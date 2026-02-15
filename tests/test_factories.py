@@ -6,6 +6,8 @@ from a2a.types import AgentCapabilities, AgentCard, AgentSkill
 from a2a_drf.backend.asyncio import AsyncioTaskBackend
 from a2a_drf.factories import create_a2a_viewset
 from a2a_drf.queue.in_memory import InMemoryQueue
+from a2a_drf.registry.storage.in_memory import InMemoryRegistryStorage
+from a2a_drf.registry.vector.in_memory import InMemoryVectorIndex
 from a2a_drf.storage.in_memory import InMemoryTaskStorage
 
 
@@ -178,3 +180,28 @@ class TestSettingsIntegration:
 
         with pytest.raises(ValueError):
             load_backend_class("invalid")
+
+    def test_registry_shortcut_backend_loading(self):
+        """Test loading registry backends by shortcut."""
+        from a2a_drf.settings import load_backend_class
+
+        storage_cls = load_backend_class("registry_memory", kind="registry_storage")
+        vector_cls = load_backend_class("vector_memory", kind="registry_vector")
+
+        assert storage_cls is InMemoryRegistryStorage
+        assert vector_cls is InMemoryVectorIndex
+
+    def test_registry_backend_instantiation_from_settings(self):
+        """Test settings helper methods for registry backends."""
+        from a2a_drf.settings import A2ADrfSettings
+
+        settings = A2ADrfSettings(
+            REGISTRY_STORAGE_BACKEND="registry_memory",
+            REGISTRY_VECTOR_BACKEND="vector_memory",
+        )
+
+        storage = settings.get_registry_storage_backend()
+        vector = settings.get_registry_vector_backend()
+
+        assert isinstance(storage, InMemoryRegistryStorage)
+        assert isinstance(vector, InMemoryVectorIndex)

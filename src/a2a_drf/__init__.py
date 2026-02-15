@@ -36,6 +36,7 @@ Example:
 """
 
 __version__ = "0.1.0"
+default_app_config = "a2a_drf.apps.A2ADrfConfig"
 
 # Core
 # Types (re-exported from a2a-sdk)
@@ -56,14 +57,40 @@ from a2a.types import (
 
 from a2a_drf.factories import create_a2a_viewset
 from a2a_drf.settings import A2ADrfSettings, get_a2a_settings, load_backend_class
-from a2a_drf.urls import a2a_patterns, create_a2a_router
+from a2a_drf.urls import a2a_patterns, create_a2a_router, create_registry_router
 from a2a_drf.viewsets import A2AViewSet
+
+
+def create_registry_service(*args, **kwargs):
+    """Lazily import and create the registry service."""
+    from a2a_drf.registry.factories import create_registry_service as _create_registry_service
+
+    return _create_registry_service(*args, **kwargs)
+
+
+def registry_patterns(*args, **kwargs):
+    """Lazily import registry URL patterns helper."""
+    from a2a_drf.registry.urls import registry_patterns as _registry_patterns
+
+    return _registry_patterns(*args, **kwargs)
+
+
+def autoregister_local_agents(*args, **kwargs):
+    """Lazily import local auto-registration helper."""
+    from a2a_drf.registry.autoregister import autoregister_local_agents as _autoregister
+
+    return _autoregister(*args, **kwargs)
+
+
+def sync_local_agents(*args, **kwargs):
+    """Lazily import local registry synchronization helper."""
+    from a2a_drf.registry.autoregister import sync_local_agents as _sync_local_agents
+
+    return _sync_local_agents(*args, **kwargs)
 
 __all__ = [
     "A2ADrfSettings",
-    # Exceptions
     "A2AError",
-    # Core
     "A2AViewSet",
     "AgentCapabilities",
     # Types
@@ -78,9 +105,13 @@ __all__ = [
     "TaskStatus",
     "__version__",
     "a2a_patterns",
+    "autoregister_local_agents",
     "create_a2a_router",
     "create_a2a_viewset",
-    # Settings
+    "create_registry_router",
+    "create_registry_service",
     "get_a2a_settings",
     "load_backend_class",
+    "registry_patterns",
+    "sync_local_agents",
 ]

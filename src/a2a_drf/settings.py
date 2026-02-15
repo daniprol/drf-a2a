@@ -4,7 +4,16 @@ from dataclasses import dataclass, field
 from importlib import import_module
 from typing import Any, Literal
 
-BackendKind = Literal["storage", "queue", "task", "notification_store", "notification_sender"]
+BackendKind = Literal[
+    "storage",
+    "queue",
+    "task",
+    "notification_store",
+    "notification_sender",
+    "registry_storage",
+    "registry_vector",
+    "registry_embedding",
+]
 
 STORAGE_BACKEND_SHORTCUTS: dict[str, str] = {
     "django": "a2a_drf.storage.django:DjangoTaskStorage",
@@ -34,12 +43,30 @@ NOTIFICATION_SENDER_BACKEND_SHORTCUTS: dict[str, str] = {
     "notification_celery": "a2a_drf.notifications.sender.celery:CeleryPushNotificationSender",
 }
 
+REGISTRY_STORAGE_BACKEND_SHORTCUTS: dict[str, str] = {
+    "registry_memory": "a2a_drf.registry.storage.in_memory:InMemoryRegistryStorage",
+    "registry_django": "a2a_drf.registry.storage.django:DjangoRegistryStorage",
+}
+
+REGISTRY_VECTOR_BACKEND_SHORTCUTS: dict[str, str] = {
+    "vector_memory": "a2a_drf.registry.vector.in_memory:InMemoryVectorIndex",
+    "faiss": "a2a_drf.registry.vector.faiss:FaissVectorIndex",
+    "pgvector": "a2a_drf.registry.vector.pgvector:PgVectorIndex",
+}
+
+REGISTRY_EMBEDDING_BACKEND_SHORTCUTS: dict[str, str] = {
+    "azure_openai": "a2a_drf.registry.embeddings.azure_openai:AzureOpenAIEmbeddingBackend",
+}
+
 ALL_BACKEND_SHORTCUTS: dict[str, str] = {
     **TASK_BACKEND_SHORTCUTS,
     **QUEUE_BACKEND_SHORTCUTS,
     **STORAGE_BACKEND_SHORTCUTS,
     **NOTIFICATION_STORE_BACKEND_SHORTCUTS,
     **NOTIFICATION_SENDER_BACKEND_SHORTCUTS,
+    **REGISTRY_STORAGE_BACKEND_SHORTCUTS,
+    **REGISTRY_VECTOR_BACKEND_SHORTCUTS,
+    **REGISTRY_EMBEDDING_BACKEND_SHORTCUTS,
 }
 
 
@@ -58,6 +85,12 @@ def resolve_backend_spec(backend_spec: str, kind: BackendKind | None = None) -> 
         return NOTIFICATION_STORE_BACKEND_SHORTCUTS.get(backend_spec, backend_spec)
     if kind == "notification_sender":
         return NOTIFICATION_SENDER_BACKEND_SHORTCUTS.get(backend_spec, backend_spec)
+    if kind == "registry_storage":
+        return REGISTRY_STORAGE_BACKEND_SHORTCUTS.get(backend_spec, backend_spec)
+    if kind == "registry_vector":
+        return REGISTRY_VECTOR_BACKEND_SHORTCUTS.get(backend_spec, backend_spec)
+    if kind == "registry_embedding":
+        return REGISTRY_EMBEDDING_BACKEND_SHORTCUTS.get(backend_spec, backend_spec)
 
     return ALL_BACKEND_SHORTCUTS.get(backend_spec, backend_spec)
 
@@ -98,6 +131,27 @@ class A2ADrfSettings:
     NOTIFICATION_HTTP_TIMEOUT_SECONDS: float = 10.0
     NOTIFICATION_MAX_RETRIES: int = 3
     NOTIFICATION_RETRY_BACKOFF_SECONDS: float = 0.5
+
+    # Registry settings
+    REGISTRY_ENABLED: bool = False
+    REGISTRY_STORAGE_BACKEND: str = (
+        "a2a_drf.registry.storage.in_memory:InMemoryRegistryStorage"
+    )
+    REGISTRY_STORAGE_KWARGS: dict[str, Any] = field(default_factory=dict)
+    REGISTRY_VECTOR_BACKEND: str | None = None
+    REGISTRY_VECTOR_KWARGS: dict[str, Any] = field(default_factory=dict)
+    REGISTRY_EMBEDDING_BACKEND: str | None = None
+    REGISTRY_EMBEDDING_KWARGS: dict[str, Any] = field(default_factory=dict)
+    REGISTRY_GATEWAY_ENABLED: bool = False
+    REGISTRY_GATEWAY_TIMEOUT_SECONDS: float = 30.0
+    REGISTRY_PUBLIC_BASE_URL: str | None = None
+    REGISTRY_DEFAULT_VISIBILITY: str = "private"
+    REGISTRY_TEAM_CLAIM_RESOLVER: str | None = None
+    REGISTRY_MAX_CARD_BYTES: int = 1_000_000
+    REGISTRY_ALLOWED_SCHEMES: list[str] = field(default_factory=lambda: ["https"])
+    REGISTRY_ALLOW_INSECURE_LOCALHOST: bool = True
+    REGISTRY_SEARCH_LEXICAL_WEIGHT: float = 0.7
+    REGISTRY_SEARCH_VECTOR_WEIGHT: float = 0.3
 
     def get_storage_backend(self) -> Any:
         """Instantiate and return the configured storage backend."""
@@ -159,6 +213,34 @@ class A2ADrfSettings:
             kind="notification_sender",
         )
         return self._instantiate_backend(backend_spec, kwargs)
+
+    def get_registry_storage_backend(self) -> Any:
+        """Instantiate and return registry storage backend."""
+        backend_spec = resolve_backend_spec(
+            self.REGISTRY_STORAGE_BACKEND,
+            kind="registry_storage",
+        )
+        return self._instantiate_backend(backend_spec, self.REGISTRY_STORAGE_KWARGS)
+
+    def get_registry_vector_backend(self) -> Any:
+        """Instantiate and return optional registry vector backend."""
+        if not self.REGISTRY_VECTOR_BACKEND:
+            return None
+        backend_spec = resolve_backend_spec(
+            self.REGISTRY_VECTOR_BACKEND,
+            kind="registry_vector",
+        )
+        return self._instantiate_backend(backend_spec, self.REGISTRY_VECTOR_KWARGS)
+
+    def get_registry_embedding_backend(self) -> Any:
+        """Instantiate and return optional registry embedding backend."""
+        if not self.REGISTRY_EMBEDDING_BACKEND:
+            return None
+        backend_spec = resolve_backend_spec(
+            self.REGISTRY_EMBEDDING_BACKEND,
+            kind="registry_embedding",
+        )
+        return self._instantiate_backend(backend_spec, self.REGISTRY_EMBEDDING_KWARGS)
 
     def _instantiate_backend(self, backend_spec: str, kwargs: dict[str, Any]) -> Any:
         """Instantiate a backend from its module path.

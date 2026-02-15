@@ -74,6 +74,22 @@ auth-oauth2 = [
     "django-oauth-toolkit>=2.0",
 ]
 
+# Registry vector search (FAISS)
+registry-faiss = [
+    "faiss-cpu>=1.8.0",
+    "numpy>=1.26",
+]
+
+# Registry vector search (pgvector)
+registry-pgvector = [
+    "psycopg2-binary>=2.9",
+]
+
+# Registry embeddings via Azure OpenAI
+registry-azure = [
+    "httpx>=0.27",
+]
+
 # Production bundle (Celery + Redis + JWT Auth)
 production = [
     "a2a-drf[celery,redis,auth-jwt]",
@@ -81,7 +97,7 @@ production = [
 
 # Everything except auth options
 all = [
-    "a2a-drf[celery,redis,eventstream,temporal]",
+    "a2a-drf[celery,redis,eventstream,temporal,registry-faiss,registry-pgvector,registry-azure]",
 ]
 
 # Development dependencies
